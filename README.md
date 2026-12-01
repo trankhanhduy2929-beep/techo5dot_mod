@@ -1,3 +1,5 @@
+> **Hướng dẫn tiếng Việt chi tiết A-Z:** [docs/HUONG-DAN-VI.md](docs/HUONG-DAN-VI.md)
+
 # TECHO5 Dot mod
 
 Custom TECHO5 Dot firmware for `trankhanhduy2929-beep`, built on the original TECHO5 Dot
