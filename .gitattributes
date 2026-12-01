@@ -1,0 +1,3 @@
+*.ko binary
+*.bin binary
+*.zip binary
