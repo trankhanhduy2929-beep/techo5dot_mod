@@ -99,6 +99,12 @@ func Fetch(ctx context.Context, url string) ([]int16, error) {
 	return decode(body, resp.Header.Get("Content-Type"), url)
 }
 
+// DecodeVoice is decode for a cloud speech service's body: mono speech at speaker.VoiceRate. url is
+// only for the errors and the log.
+func DecodeVoice(body []byte, contentType, url string) ([]int16, error) {
+	return decode(body, contentType, url)
+}
+
 // decode is a whole body as mono speech at speaker.VoiceRate. url is only for the errors and the log.
 func decode(body []byte, contentType, url string) ([]int16, error) {
 	var (

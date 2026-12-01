@@ -63,7 +63,7 @@ func voiceLanguage(b config.Brain) string {
 // refreshVoices asks the speech server for its voices, in the background, when the list held is
 // for another server or language, or old. It never waits.
 func refreshVoices(b config.Brain) {
-	if !b.Direct() {
+	if !b.Direct() || b.TTSProviderName() != "wyoming" {
 		return
 	}
 	lang := voiceLanguage(b)
@@ -158,13 +158,16 @@ func voiceRow() settingRow {
 	if !b.Direct() {
 		return settingRow{label: tr("ui_speaking_voice"), sub: tr("ui_home_assistant_settings_voice_assistants"), kind: ctlValue, value: tr("ui_set_there")}
 	}
+	if b.TTSProviderName() != "wyoming" {
+		return settingRow{id: "ttsvoice", label: tr("ui_speaking_voice"), sub: tr("ui_how_answers_sound"), kind: ctlValue, value: voiceLabel(b.Voice)}
+	}
 	refreshVoices(b)
 	return settingRow{id: "ttsvoice", label: tr("ui_speaking_voice"), sub: tr("ui_how_answers_sound"), kind: ctlChoice, value: voiceLabel(b.Voice)}
 }
 
 func voicePicker() (pickerView, bool) {
 	b := config.Get().Brain
-	if !b.Direct() {
+	if !b.Direct() || b.TTSProviderName() != "wyoming" {
 		return pickerView{}, false
 	}
 	p := pickerView{title: tr("ui_speaking_voice"), cur: -1}

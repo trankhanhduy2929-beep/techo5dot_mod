@@ -102,9 +102,9 @@ type ServerChange struct{ What, Old, New string }
 func servers(c Config) []ServerChange {
 	return []ServerChange{
 		{What: "The assistant (direct or Home Assistant)", New: string(c.Brain.Mode)},
-		{What: "The assistant's speech to text", New: c.Brain.STT},
-		{What: "The assistant's text to speech", New: c.Brain.TTS},
-		{What: "The assistant's chat model", New: c.Brain.LLM},
+		{What: "The assistant's speech to text", New: assistantServer(c.Brain.STTProvider, c.Brain.STTServer())},
+		{What: "The assistant's text to speech", New: assistantServer(c.Brain.TTSProvider, c.Brain.TTSServer())},
+		{What: "The assistant's chat model", New: assistantServer(c.Brain.LLMProvider, c.Brain.LLMServer())},
 		{What: "The assistant's web search", New: c.Brain.Search},
 		{What: "The assistant's page reader", New: c.Brain.Reader},
 		{What: "The dashboard server", New: c.Dashboard.Server},
@@ -115,6 +115,15 @@ func servers(c Config) []ServerChange {
 		{What: "go2rtc", New: withoutLogin(c.Home.Go2RTC.Base)},
 		{What: "Realtime voice (the provider and its relay)", New: realtimeServer(c.Realtime)},
 	}
+}
+
+// assistantServer is one of the direct assistant's services: its provider when the file names one,
+// then its address.
+func assistantServer(provider, endpoint string) string {
+	if provider == "" {
+		return endpoint
+	}
+	return provider + " " + endpoint
 }
 
 // realtimeServer is where realtime voice goes: its provider, and the relay in its place if there is one.
@@ -281,6 +290,8 @@ func jsonName(f reflect.StructField) string {
 // ClearSecrets empties every secret in c.
 func ClearSecrets(c *Config) {
 	c.Brain.Key = ""
+	c.Brain.STTKey = ""
+	c.Brain.TTSKey = ""
 	c.Dashboard.Key = ""
 	c.MusicAssistant.Token = ""
 	c.Home.HouseWord = ""
@@ -324,7 +335,15 @@ func KeepSecrets(c *Config, from Config) (reenter []string) {
 			*secret = ""
 		}
 	}
-	keep(&c.Brain.Key, from.Brain.Key, c.Brain.LLM == from.Brain.LLM, "the assistant's key")
+	keep(&c.Brain.STTKey, from.Brain.STTKey,
+		c.Brain.STTProviderName() == from.Brain.STTProviderName() && c.Brain.STTServer() == from.Brain.STTServer(),
+		"the assistant's speech-to-text key")
+	keep(&c.Brain.TTSKey, from.Brain.TTSKey,
+		c.Brain.TTSProviderName() == from.Brain.TTSProviderName() && c.Brain.TTSServer() == from.Brain.TTSServer(),
+		"the assistant's text-to-speech key")
+	keep(&c.Brain.Key, from.Brain.Key,
+		c.Brain.LLMProviderName() == from.Brain.LLMProviderName() && c.Brain.LLMServer() == from.Brain.LLMServer(),
+		"the assistant's key")
 	keep(&c.Dashboard.Key, from.Dashboard.Key, c.Dashboard.Server == from.Dashboard.Server, "the dashboard server's key")
 	keep(&c.MusicAssistant.Token, from.MusicAssistant.Token, c.MusicAssistant.URL == from.MusicAssistant.URL, "Music Assistant's token")
 	keep(&c.Home.Immich.Key, from.Home.Immich.Key, c.Home.Immich.Server == from.Home.Immich.Server, "Immich's key")

@@ -8,26 +8,42 @@ import (
 
 // Brain is where a turn's speech and answer come from when they do not come from Home Assistant: the
 // direct pipeline (feature/voice/direct.go). Speech to text and text to speech are Wyoming servers
-// (faster-whisper and Piper, as Home Assistant itself uses), and the answer is a chat model behind an
-// OpenAI-style endpoint (llama.cpp's server, Ollama, and so on), which acts through the device's own
-// abilities as tools. Empty Mode is Home Assistant's Assist pipeline, as always.
+// (faster-whisper and Piper, as Home Assistant itself uses), or OpenAI, Groq, Google, ElevenLabs or
+// an OpenAI-compatible endpoint of one's own; the answer is a chat model behind an OpenAI-style
+// endpoint (llama.cpp's server, Ollama, and so on), which acts through the device's own abilities as
+// tools. Empty Mode is Home Assistant's Assist pipeline, as always, and empty providers keep the
+// Wyoming servers earlier setups used.
 type Brain struct {
 	Mode BrainMode `json:"mode,omitempty"`
 
-	// STT and TTS are the Wyoming servers, host:port.
-	STT string `json:"stt,omitempty"`
-	TTS string `json:"tts,omitempty"`
-	// Voice is the Piper voice, like en_US-lessac-medium; empty is the server's default.
+	// STT and TTS are the Wyoming server's host:port, or a cloud provider's base address. Empty uses
+	// the provider's own address. STTModel and TTSModel name the model where a provider needs one;
+	// STTKey and TTSKey are its keys, secrets never shown again once saved.
+	STTProvider string `json:"stt_provider,omitempty"`
+	STT         string `json:"stt,omitempty"`
+	STTModel    string `json:"stt_model,omitempty"`
+	STTKey      string `json:"stt_key,omitempty"`
+
+	TTSProvider string `json:"tts_provider,omitempty"`
+	TTS         string `json:"tts,omitempty"`
+	TTSModel    string `json:"tts_model,omitempty"`
+	TTSKey      string `json:"tts_key,omitempty"`
+
+	// Voice is the speaking voice: a Piper voice like en_US-lessac-medium, an OpenAI voice, a
+	// Google voice name, or an ElevenLabs voice id.
 	Voice string `json:"voice,omitempty"`
-	// Language is what the speech is in, for the recognizer; empty is English.
+	// Language is what the speech is in, for the recognizer and a voice that needs it; empty is
+	// English.
 	Language string `json:"language,omitempty"`
 
-	// LLM is the chat endpoint's base, like http://192.168.1.20:8080/v1, and Model the model to ask
-	// for (a server with one model ignores it). Key is sent as a bearer token when set; it is a
-	// secret, never shown again once saved.
-	LLM   string `json:"llm,omitempty"`
-	Model string `json:"model,omitempty"`
-	Key   string `json:"key,omitempty"`
+	// LLMProvider is a preset for LLM, or custom for the address typed there. LLM is the chat
+	// endpoint's base, like http://192.168.1.20:8080/v1, and Model the model to ask for (a server
+	// with one model ignores it). Key is sent as a bearer token when set; it is a secret, never
+	// shown again once saved.
+	LLMProvider string `json:"llm_provider,omitempty"`
+	LLM         string `json:"llm,omitempty"`
+	Model       string `json:"model,omitempty"`
+	Key         string `json:"key,omitempty"`
 
 	// Search is a SearXNG server's address, like http://192.168.1.20:8888, with its JSON format on: the
 	// model looks things up there and reads the pages it finds. Empty is no looking anything up.
@@ -82,20 +98,170 @@ const (
 	BrainDirect        BrainMode = "direct"
 )
 
+// The services a direct turn can use. Wyoming is the first because it is the one earlier setups have;
+// custom is an OpenAI-compatible endpoint of one's own, for LiteLLM, LocalAI and the like.
+var (
+	STTProviders = []string{"wyoming", "openai", "groq", "google", "elevenlabs", "custom"}
+	TTSProviders = []string{"wyoming", "openai", "groq", "google", "elevenlabs", "custom"}
+	LLMProviders = []string{"custom", "openai", "groq", "google"}
+)
+
+func known(provider string, providers []string) bool {
+	for _, p := range providers {
+		if provider == p {
+			return true
+		}
+	}
+	return false
+}
+
+// STTProviderName is the service speech to text goes to, Wyoming for an empty provider.
+func (b Brain) STTProviderName() string {
+	if b.STTProvider == "" {
+		return "wyoming"
+	}
+	return b.STTProvider
+}
+
+// TTSProviderName is the service text to speech goes to, Wyoming for an empty provider.
+func (b Brain) TTSProviderName() string {
+	if b.TTSProvider == "" {
+		return "wyoming"
+	}
+	return b.TTSProvider
+}
+
+// LLMProviderName is the chat model's preset, custom for an empty one (the address in LLM).
+func (b Brain) LLMProviderName() string {
+	if b.LLMProvider == "" {
+		return "custom"
+	}
+	return b.LLMProvider
+}
+
+// STTServer is where speech to text is asked: the address typed, or the provider's own.
+func (b Brain) STTServer() string {
+	if b.STT != "" {
+		return b.STT
+	}
+	switch b.STTProviderName() {
+	case "openai":
+		return "https://api.openai.com/v1"
+	case "groq":
+		return "https://api.groq.com/openai/v1"
+	case "google":
+		return "https://speech.googleapis.com"
+	case "elevenlabs":
+		return "https://api.elevenlabs.io"
+	}
+	return ""
+}
+
+// TTSServer is where text to speech is asked: the address typed, or the provider's own.
+func (b Brain) TTSServer() string {
+	if b.TTS != "" {
+		return b.TTS
+	}
+	switch b.TTSProviderName() {
+	case "openai":
+		return "https://api.openai.com/v1"
+	case "groq":
+		return "https://api.groq.com/openai/v1"
+	case "google":
+		return "https://texttospeech.googleapis.com"
+	case "elevenlabs":
+		return "https://api.elevenlabs.io"
+	}
+	return ""
+}
+
+// LLMServer is the chat endpoint's base: the provider's own, unless LLM names another.
+func (b Brain) LLMServer() string {
+	if b.LLM != "" {
+		return b.LLM
+	}
+	switch b.LLMProviderName() {
+	case "openai":
+		return "https://api.openai.com/v1"
+	case "groq":
+		return "https://api.groq.com/openai/v1"
+	case "google":
+		return "https://generativelanguage.googleapis.com/v1beta/openai"
+	}
+	return ""
+}
+
+// STTReady is whether speech to text has what it needs.
+func (b Brain) STTReady() bool {
+	p := b.STTProviderName()
+	if !known(p, STTProviders) {
+		return false
+	}
+	switch p {
+	case "wyoming", "custom":
+		return b.STT != ""
+	default:
+		return b.STTKey != ""
+	}
+}
+
+// TTSReady is whether text to speech has what it needs.
+func (b Brain) TTSReady() bool {
+	p := b.TTSProviderName()
+	if !known(p, TTSProviders) {
+		return false
+	}
+	if p == "elevenlabs" && b.Voice == "" {
+		return false
+	}
+	switch p {
+	case "wyoming", "custom":
+		return b.TTS != ""
+	default:
+		return b.TTSKey != ""
+	}
+}
+
+// LLMReady is whether the chat model has what it needs.
+func (b Brain) LLMReady() bool {
+	p := b.LLMProviderName()
+	if !known(p, LLMProviders) {
+		return false
+	}
+	if p == "custom" {
+		return b.LLM != ""
+	}
+	return b.Key != ""
+}
+
 // Direct is whether turns go to the direct pipeline, and it is set up enough to run one.
 func (b Brain) Direct() bool {
-	return b.Mode == BrainDirect && b.STT != "" && b.TTS != "" && b.LLM != ""
+	return b.Mode == BrainDirect && b.STTReady() && b.TTSReady() && b.LLMReady()
 }
 
 type BrainWriter struct{ st *Store }
 
-// Set replaces everything but the key, which only SetKey changes: a form that shows the key as
-// "set" and posts nothing for it must not clear it.
+// Set replaces everything but the keys and the reply player, which their own setters change: a form
+// that shows a key as "set" and posts nothing for it must not clear it. A key stays only while its
+// service and address do; pointing speech or the model somewhere else asks for that service's key
+// again, rather than sending the old one to a new address.
 func (w BrainWriter) Set(b Brain) error {
 	return w.st.Update(func(c *Config) {
-		key, player := c.Brain.Key, c.Brain.ReplyPlayer
+		sameSTT := c.Brain.STTProviderName() == b.STTProviderName() && c.Brain.STTServer() == b.STTServer()
+		sameTTS := c.Brain.TTSProviderName() == b.TTSProviderName() && c.Brain.TTSServer() == b.TTSServer()
+		sameLLM := c.Brain.LLMProviderName() == b.LLMProviderName() && c.Brain.LLMServer() == b.LLMServer()
+		key, sttKey, ttsKey, player := c.Brain.Key, c.Brain.STTKey, c.Brain.TTSKey, c.Brain.ReplyPlayer
+		if !sameLLM {
+			key = ""
+		}
+		if !sameSTT {
+			sttKey = ""
+		}
+		if !sameTTS {
+			ttsKey = ""
+		}
 		c.Brain = b
-		c.Brain.Key = key
+		c.Brain.Key, c.Brain.STTKey, c.Brain.TTSKey = key, sttKey, ttsKey
 		c.Brain.ReplyPlayer = player
 	})
 }
@@ -118,6 +284,16 @@ func (w BrainWriter) SetReplyPlayer(id string) error {
 
 func (w BrainWriter) SetKey(key string) error {
 	return w.st.Update(func(c *Config) { c.Brain.Key = key })
+}
+
+// SetSTTKey changes the speech-to-text key alone; an empty key removes it.
+func (w BrainWriter) SetSTTKey(key string) error {
+	return w.st.Update(func(c *Config) { c.Brain.STTKey = key })
+}
+
+// SetTTSKey changes the text-to-speech key alone; an empty key removes it.
+func (w BrainWriter) SetTTSKey(key string) error {
+	return w.st.Update(func(c *Config) { c.Brain.TTSKey = key })
 }
 
 // NewsSource is one news update the assistant can play: a name, and its podcast feed.

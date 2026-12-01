@@ -12,16 +12,16 @@ import (
 	"github.com/HuskerMinion/techo5/echod/internal/feature/media"
 	"github.com/HuskerMinion/techo5/echod/internal/hardware/mic"
 	"github.com/HuskerMinion/techo5/echod/internal/lib/safe"
-	"github.com/HuskerMinion/techo5/echod/internal/lib/wyoming"
+	"github.com/HuskerMinion/techo5/echod/internal/lib/speech"
 )
 
-// The direct pipeline: a turn answered without Home Assistant. What was said goes to a Wyoming
-// speech-to-text server, the words to a chat model (Think, which the assistant feature provides), and
-// the answer to a Wyoming text-to-speech server; the audio then plays the way Home Assistant's
+// The direct pipeline: a turn answered without Home Assistant. What was said goes to a speech-to-text
+// service (Wyoming, or a cloud one), the words to a chat model (Think, which the assistant feature
+// provides), and the answer to a text-to-speech service; the audio then plays the way Home Assistant's
 // streamed replies do. See config.Brain.
 //
-// The utterance is collected whole and sent when the speaker has finished: faster-whisper only
-// transcribes once the audio has stopped anyway, and whole it can be brought up to speaking loudness
+// The utterance is collected whole and sent when the speaker has finished: recognition services
+// transcribe once the audio has stopped anyway, and whole it can be brought up to speaking loudness
 // first, which is what Home Assistant's auto gain did for the same quiet microphone.
 
 // Think answers what was heard, doing whatever it asks for on the way. Set by the assistant feature;
@@ -33,9 +33,6 @@ func SetThink(fn func(ctx context.Context, heard string) (string, error)) { Thin
 
 // maxUtterance bounds what one turn keeps: the longest a slot may listen for.
 const maxUtterance = 60 * mic.Rate * 2
-
-// directChunk is how much audio goes to the recognizer in one event.
-const directChunk = 3200
 
 type direct struct {
 	post func(event)
@@ -149,14 +146,16 @@ func (d *direct) answer(ctx context.Context, pcm []byte) {
 		d.post(event{kind: evContinue})
 	}
 
-	voice, f, err := wyoming.Synthesize(ctx, b.TTS, reply, b.Voice)
+	voice, err := speech.Synthesize(ctx, speech.TTS{
+		Provider: b.TTSProviderName(), Endpoint: b.TTSServer(), Key: b.TTSKey,
+		Model: b.TTSModel, Voice: b.Voice, Language: b.Language,
+	}, reply)
 	if err != nil {
 		fail("tts-failed", err)
 		return
 	}
 	slog.Info("direct turn answered", "heard_ms", heardAt.Milliseconds(), "thought_ms", thoughtAt.Milliseconds(),
 		"spoken_ms", time.Since(start).Milliseconds())
-	voice = media.ToVoiceRate(voice, f.Rate)
 	out := make([]byte, 2*len(voice))
 	for i, s := range voice {
 		out[2*i], out[2*i+1] = byte(s), byte(s>>8)
@@ -176,24 +175,8 @@ func transcribe(ctx context.Context, b config.Brain, pcm []byte) (string, error)
 		samples[i] = int16(uint16(pcm[2*i]) | uint16(pcm[2*i+1])<<8)
 	}
 	samples = media.Normalize(samples)
-	lang := b.Language
-	if lang == "" {
-		lang = "en"
-	}
-	t, err := wyoming.Transcribe(ctx, b.STT, lang)
-	if err != nil {
-		return "", err
-	}
-	buf := make([]byte, 0, directChunk)
-	for i, s := range samples {
-		buf = append(buf, byte(s), byte(s>>8))
-		if len(buf) == directChunk || i == len(samples)-1 {
-			if err := t.Audio(buf); err != nil {
-				t.Close()
-				return "", err
-			}
-			buf = buf[:0]
-		}
-	}
-	return t.Finish()
+	return speech.Transcribe(ctx, speech.STT{
+		Provider: b.STTProviderName(), Endpoint: b.STTServer(), Key: b.STTKey,
+		Model: b.STTModel, Language: b.Language,
+	}, samples)
 }

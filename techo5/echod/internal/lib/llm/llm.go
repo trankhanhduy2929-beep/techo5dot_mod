@@ -178,9 +178,13 @@ func (c *Client) post(ctx context.Context, req map[string]any) (Message, int, er
 }
 
 // endpoint is the chat address for a base. A base given as just the server (http://host:8080), as
-// people often type it, means the usual /v1 under it.
+// people often type it, means the usual /v1 under it; one that already names the chat address is
+// used as it is, so a full endpoint typed on the setup page is not given the path twice.
 func endpoint(base string) string {
 	base = strings.TrimRight(base, "/")
+	if strings.HasSuffix(base, "/chat/completions") {
+		return base
+	}
 	if u, err := url.Parse(base); err == nil && u.Path == "" {
 		base += "/v1"
 	}

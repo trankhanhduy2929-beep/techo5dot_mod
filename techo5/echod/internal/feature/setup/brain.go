@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -73,20 +74,42 @@ func brainSection(w http.ResponseWriter, token string) {
 	  <option value="direct"%s>Speech and a chat model, directly</option>
 	 </select>
 	 <p class="note">Directly, the device needs no Home Assistant: what is said goes to a speech-to-text
-	  server, the words to a chat model that can set timers and alarms, play the radio and call other
-	  devices, and the answer to a text-to-speech server. The servers are Wyoming ones, as Home Assistant
-	  uses (faster-whisper, Piper), and any chat model with an OpenAI-style endpoint (llama.cpp, Ollama).</p>
+	  service, the words to a chat model that can set timers and alarms, play the radio and call other
+	  devices, and the answer to a text-to-speech service. Wyoming servers (faster-whisper, Piper) are
+	  the local choice; OpenAI, Groq, Google, ElevenLabs and any OpenAI-compatible endpoint are asked
+	  over the network with the key below.</p>
 	 <div class="directonly">
-	 <label for="stt">Speech to text (host:port)</label>
-	 <input id="stt" name="stt" value="%s" placeholder="192.168.1.20:10300" autocomplete="off">
-	 <label for="tts">Text to speech (host:port)</label>
-	 <input id="tts" name="tts" value="%s" placeholder="192.168.1.20:10200" autocomplete="off">
-	 <label for="voice">Voice</label>
-	 <input id="voice" name="voice" value="%s" placeholder="en_US-lessac-medium" autocomplete="off">
+	 <h3>Speech to text</h3>
+	 <label for="sttprovider">Provider</label>
+	 <select id="sttprovider" name="sttprovider">%s</select>
+	 <label for="stt">Endpoint</label>
+	 <input id="stt" name="stt" value="%s" placeholder="%s" autocomplete="off">
+	 <p class="note">Wyoming takes host:port; cloud providers take a base URL, empty for the service's own.</p>
+	 <label for="sttmodel">Model</label>
+	 <input id="sttmodel" name="sttmodel" value="%s" placeholder="%s" autocomplete="off">
 	 <label for="language">Language</label>
-	 <input id="language" name="language" value="%s" placeholder="en" maxlength="8" autocomplete="off">
-	 <label for="llm">Chat model endpoint</label>
-	 <input id="llm" name="llm" value="%s" placeholder="http://192.168.1.20:8080/v1" autocomplete="off">
+	 <input id="language" name="language" value="%s" placeholder="vi" maxlength="16" autocomplete="off">
+	 %s
+	 <h3>Text to speech</h3>
+	 <label for="ttsprovider">Provider</label>
+	 <select id="ttsprovider" name="ttsprovider">%s</select>
+	 <label for="tts">Endpoint</label>
+	 <input id="tts" name="tts" value="%s" placeholder="%s" autocomplete="off">
+	 <p class="note">Wyoming takes host:port; cloud providers take a base URL, empty for the service's own.</p>
+	 <label for="ttsmodel">Model</label>
+	 <input id="ttsmodel" name="ttsmodel" value="%s" placeholder="%s" autocomplete="off">
+	 <label for="voice">Voice</label>
+	 <input id="voice" name="voice" value="%s" placeholder="%s" autocomplete="off">
+	 <p class="note">Piper: en_US-lessac-medium. OpenAI: alloy. Google: a voice name. ElevenLabs: the
+	  voice id. Empty is the service's default where it has one.</p>
+	 %s
+	 <h3>Chat model</h3>
+	 <label for="llmprovider">Provider</label>
+	 <select id="llmprovider" name="llmprovider">%s</select>
+	 <label for="llm">Endpoint</label>
+	 <input id="llm" name="llm" value="%s" placeholder="%s" autocomplete="off">
+	 <p class="note">Empty uses the provider's own address. A full OpenAI-compatible endpoint, like
+	  http://192.168.1.20:8080/v1, is used as typed.</p>
 	 <label for="model">Model</label>
 	 <input id="model" name="model" value="%s" placeholder="only if the server has several" autocomplete="off">
 	 %s
@@ -110,10 +133,119 @@ func brainSection(w http.ResponseWriter, token string) {
 	 <textarea id="prompt" name="prompt" rows="3" maxlength="2000">%s</textarea>
 	 <p><button type="submit">Save</button></p></form>`,
 		selected(b.Mode == config.BrainHomeAssistant), selected(b.Mode == config.BrainDirect),
-		html.EscapeString(b.STT), html.EscapeString(b.TTS), html.EscapeString(b.Voice), html.EscapeString(b.Language),
-		html.EscapeString(b.LLM), html.EscapeString(b.Model), secretField("key", "Key", "key", b.Key != "", "nokey"), html.EscapeString(b.Search),
-		html.EscapeString(b.Reader), html.EscapeString(b.News), html.EscapeString(b.Prompt))
+		brainProviderOptions(b.STTProviderName(), config.STTProviders),
+		html.EscapeString(b.STT), html.EscapeString(brainPlaceholder(b.STTProviderName(), "stt")),
+		html.EscapeString(b.STTModel), html.EscapeString(brainModelPlaceholder(b.STTProviderName(), "stt")),
+		html.EscapeString(b.Language), secretField("sttkey", "Key", "sttkey", b.STTKey != "", "nosttkey"),
+		brainProviderOptions(b.TTSProviderName(), config.TTSProviders),
+		html.EscapeString(b.TTS), html.EscapeString(brainPlaceholder(b.TTSProviderName(), "tts")),
+		html.EscapeString(b.TTSModel), html.EscapeString(brainModelPlaceholder(b.TTSProviderName(), "tts")),
+		html.EscapeString(b.Voice), html.EscapeString(brainVoicePlaceholder(b.TTSProviderName())),
+		secretField("ttskey", "Key", "ttskey", b.TTSKey != "", "nottskey"),
+		brainProviderOptions(b.LLMProviderName(), config.LLMProviders),
+		html.EscapeString(b.LLM), html.EscapeString(brainPlaceholder(b.LLMProviderName(), "llm")),
+		html.EscapeString(b.Model), secretField("key", "Key", "key", b.Key != "", "nokey"),
+		html.EscapeString(b.Search), html.EscapeString(b.Reader), html.EscapeString(b.News), html.EscapeString(b.Prompt))
 	sectionClose(w)
+}
+
+// brainProviderOptions draws the choices of one direct service. The empty value is not among them:
+// the device's own default is the first choice, and a saved setting names it as it is.
+func brainProviderOptions(current string, providers []string) string {
+	var out strings.Builder
+	for _, p := range providers {
+		fmt.Fprintf(&out, `<option value="%s"%s>%s</option>`, html.EscapeString(p), selected(current == p),
+			html.EscapeString(brainProviderLabel(p)))
+	}
+	return out.String()
+}
+
+func brainProviderLabel(p string) string {
+	switch p {
+	case "wyoming":
+		return "Wyoming (faster-whisper / Piper)"
+	case "openai":
+		return "OpenAI"
+	case "groq":
+		return "Groq"
+	case "google":
+		return "Google Cloud"
+	case "elevenlabs":
+		return "ElevenLabs"
+	case "custom":
+		return "Custom (OpenAI-compatible)"
+	}
+	return p
+}
+
+func brainPlaceholder(provider, kind string) string {
+	if kind == "llm" {
+		switch provider {
+		case "openai":
+			return "https://api.openai.com/v1"
+		case "groq":
+			return "https://api.groq.com/openai/v1"
+		case "google":
+			return "https://generativelanguage.googleapis.com/v1beta/openai"
+		}
+		return "http://192.168.1.20:8080/v1"
+	}
+	switch provider {
+	case "wyoming":
+		if kind == "stt" {
+			return "192.168.1.20:10300"
+		}
+		return "192.168.1.20:10200"
+	case "openai":
+		return "https://api.openai.com/v1"
+	case "groq":
+		return "https://api.groq.com/openai/v1"
+	case "google":
+		if kind == "stt" {
+			return "https://speech.googleapis.com"
+		}
+		return "https://texttospeech.googleapis.com"
+	case "elevenlabs":
+		return "https://api.elevenlabs.io"
+	}
+	return "https://your-server.example/v1"
+}
+
+func brainModelPlaceholder(provider, kind string) string {
+	if kind == "stt" {
+		switch provider {
+		case "openai":
+			return "whisper-1"
+		case "groq":
+			return "whisper-large-v3-turbo"
+		case "elevenlabs":
+			return "scribe_v1"
+		}
+		return "whisper-1"
+	}
+	switch provider {
+	case "openai":
+		return "tts-1"
+	case "groq":
+		return "playai-tts"
+	case "elevenlabs":
+		return "eleven_multilingual_v2"
+	}
+	return "tts-1"
+}
+
+func brainVoicePlaceholder(provider string) string {
+	switch provider {
+	case "wyoming":
+		return "en_US-lessac-medium"
+	case "openai":
+		return "alloy"
+	case "google":
+		return "vi-VN-Standard-A"
+	case "elevenlabs":
+		return "voice id"
+	}
+	return "alloy"
 }
 
 // brainSummary is the line on the shut card: what answers, the model when it is answered directly and
@@ -139,72 +271,159 @@ func brainSummary(b config.Brain) []string {
 func saveBrain(r *http.Request) string {
 	v := func(k string) string { return strings.TrimSpace(r.PostFormValue(k)) }
 	b := config.Brain{
-		Mode:     config.BrainMode(v("mode")),
-		STT:      v("stt"),
-		TTS:      v("tts"),
-		Voice:    v("voice"),
-		Language: v("language"),
-		LLM:      strings.TrimRight(v("llm"), "/"),
-		Model:    v("model"),
-		Search:   strings.TrimRight(v("search"), "/"),
-		Reader:   strings.TrimRight(v("reader"), "/"),
-		News:     strings.TrimSpace(strings.ReplaceAll(r.PostFormValue("news"), "\r", "")),
-		Prompt:   strings.TrimSpace(r.PostFormValue("prompt")),
+		Mode:        config.BrainMode(v("mode")),
+		STTProvider: v("sttprovider"),
+		STT:         strings.TrimRight(v("stt"), "/"),
+		STTModel:    v("sttmodel"),
+		TTSProvider: v("ttsprovider"),
+		TTS:         strings.TrimRight(v("tts"), "/"),
+		TTSModel:    v("ttsmodel"),
+		Voice:       v("voice"),
+		Language:    v("language"),
+		LLMProvider: v("llmprovider"),
+		LLM:         strings.TrimRight(v("llm"), "/"),
+		Model:       v("model"),
+		Search:      strings.TrimRight(v("search"), "/"),
+		Reader:      strings.TrimRight(v("reader"), "/"),
+		News:        strings.TrimSpace(strings.ReplaceAll(r.PostFormValue("news"), "\r", "")),
+		Prompt:      strings.TrimSpace(r.PostFormValue("prompt")),
 	}
 	if b.Mode != config.BrainHomeAssistant && b.Mode != config.BrainDirect {
 		return "that is not a way of answering this device knows"
 	}
-	for _, hp := range []struct{ what, v string }{{"speech to text", b.STT}, {"text to speech", b.TTS}} {
-		if hp.v == "" {
-			continue
-		}
-		if _, port, err := net.SplitHostPort(hp.v); err != nil || port == "" {
-			return hp.what + " should be host:port, like 192.168.1.20:10300"
-		}
-	}
-	if b.LLM != "" {
-		u, err := url.Parse(b.LLM)
-		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-			return "the chat model endpoint should be an address like http://192.168.1.20:8080/v1"
+	for _, p := range []struct {
+		what, provider string
+		providers      []string
+	}{{"speech to text", b.STTProvider, config.STTProviders}, {"text to speech", b.TTSProvider, config.TTSProviders}, {"chat model", b.LLMProvider, config.LLMProviders}} {
+		if p.provider != "" && !slices.Contains(p.providers, p.provider) {
+			return p.what + " has a provider this device does not know"
 		}
 	}
-	if b.Search != "" {
-		u, err := url.Parse(b.Search)
-		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-			return "the search server should be an address like http://192.168.1.20:8888"
+
+	existed := config.Get().Brain
+	sameSTT := existed.STTProviderName() == b.STTProviderName() && existed.STTServer() == b.STTServer()
+	sameTTS := existed.TTSProviderName() == b.TTSProviderName() && existed.TTSServer() == b.TTSServer()
+	sameLLM := existed.LLMProviderName() == b.LLMProviderName() && existed.LLMServer() == b.LLMServer()
+	sttKey := r.PostFormValue("nosttkey") != "yes" && v("sttkey") == "" && sameSTT
+	ttsKey := r.PostFormValue("nottskey") != "yes" && v("ttskey") == "" && sameTTS
+	llmKey := r.PostFormValue("nokey") != "yes" && v("key") == "" && sameLLM
+
+	if b.Mode == config.BrainDirect || b.STT != "" {
+		if problem := checkSpeechEndpoint("speech to text", b.STTProviderName(), b.STT); problem != "" {
+			return problem
 		}
 	}
-	if b.Reader != "" {
-		u, err := url.Parse(b.Reader)
-		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-			return "the page reader should be an address like http://192.168.1.20:8891"
+	if b.Mode == config.BrainDirect || b.TTS != "" {
+		if problem := checkSpeechEndpoint("text to speech", b.TTSProviderName(), b.TTS); problem != "" {
+			return problem
 		}
+	}
+	if b.Mode == config.BrainDirect && b.LLMProviderName() == "custom" && b.LLM == "" {
+		return "a custom chat model needs an endpoint, like http://192.168.1.20:8080/v1"
+	}
+	if b.LLM != "" && !validHTTPAddr(b.LLM) {
+		return "the chat model endpoint should be an address like http://192.168.1.20:8080/v1"
+	}
+
+	if b.Search != "" && !validHTTPAddr(b.Search) {
+		return "the search server should be an address like http://192.168.1.20:8888"
+	}
+	if b.Reader != "" && !validHTTPAddr(b.Reader) {
+		return "the page reader should be an address like http://192.168.1.20:8891"
 	}
 	if _, err := b.NewsSources(); err != nil {
 		return "news updates: " + err.Error()
 	}
-	if b.Mode == config.BrainDirect && (b.STT == "" || b.TTS == "" || b.LLM == "") {
-		return "answering directly needs all three: speech to text, text to speech and the chat model"
+	if b.Mode == config.BrainDirect {
+		switch b.STTProviderName() {
+		case "wyoming", "custom":
+			if b.STT == "" {
+				return "answering directly needs a speech-to-text endpoint"
+			}
+		default:
+			if !sttKey && v("sttkey") == "" {
+				return "speech to text: " + b.STTProviderName() + " needs an API key"
+			}
+		}
+		switch b.TTSProviderName() {
+		case "wyoming", "custom":
+			if b.TTS == "" {
+				return "answering directly needs a text-to-speech endpoint"
+			}
+		default:
+			if !ttsKey && v("ttskey") == "" {
+				return "text to speech: " + b.TTSProviderName() + " needs an API key"
+			}
+		}
+		if b.TTSProviderName() == "elevenlabs" && b.Voice == "" {
+			return "ElevenLabs needs a voice id"
+		}
+		if b.LLMProviderName() == "custom" {
+			// Checked above.
+		} else if !llmKey && v("key") == "" {
+			return "the chat model: " + b.LLMProviderName() + " needs an API key"
+		}
 	}
-	if strings.ContainsAny(b.Voice+b.Language+b.Model, "\r\n") {
-		return "the voice, language and model are one line each"
+	if strings.ContainsAny(b.Voice+b.Language+b.Model+b.STTModel+b.TTSModel, "\r\n") {
+		return "the voice, language and models are one line each"
+	}
+	for _, key := range []string{v("sttkey"), v("ttskey"), v("key")} {
+		if strings.ContainsAny(key, "\r\n") {
+			return "a key is one line"
+		}
 	}
 	if err := config.Set().Brain().Set(b); err != nil {
 		return "could not save it: " + err.Error()
 	}
-	switch key := strings.TrimSpace(r.PostFormValue("key")); {
-	case r.PostFormValue("nokey") == "yes":
-		if err := config.Set().Brain().SetKey(""); err != nil {
-			return "could not remove the key: " + err.Error()
-		}
-	case key != "":
-		if strings.ContainsAny(key, "\r\n") {
-			return "a key is one line"
-		}
-		if err := config.Set().Brain().SetKey(key); err != nil {
-			return "could not save the key: " + err.Error()
+	for _, k := range []struct {
+		name, what string
+		save       func(string) error
+	}{
+		{"sttkey", "speech-to-text", config.Set().Brain().SetSTTKey},
+		{"ttskey", "text-to-speech", config.Set().Brain().SetTTSKey},
+		{"key", "chat model", config.Set().Brain().SetKey},
+	} {
+		switch key := v(k.name); {
+		case r.PostFormValue("no"+k.name) == "yes" || (k.name == "key" && r.PostFormValue("nokey") == "yes"):
+			if err := k.save(""); err != nil {
+				return "could not remove the " + k.what + " key: " + err.Error()
+			}
+		case key != "":
+			if err := k.save(key); err != nil {
+				return "could not save the " + k.what + " key: " + err.Error()
+			}
 		}
 	}
-	slog.Info("setup page: the voice assistant was set", "mode", b.Mode, "stt", b.STT, "tts", b.TTS, "llm", b.LLM)
+	slog.Info("setup page: the voice assistant was set", "mode", b.Mode,
+		"stt", b.STTProviderName(), "tts", b.TTSProviderName(), "llm", b.LLMProviderName())
 	return ""
+}
+
+func checkSpeechEndpoint(what, provider, endpoint string) string {
+	switch provider {
+	case "wyoming":
+		if endpoint == "" {
+			return what + " should be host:port, like 192.168.1.20:10300"
+		}
+		if _, port, err := net.SplitHostPort(endpoint); err != nil || port == "" {
+			return what + " should be host:port, like 192.168.1.20:10300"
+		}
+	case "custom":
+		if endpoint == "" {
+			return what + " needs a custom endpoint"
+		}
+		if !validHTTPAddr(endpoint) {
+			return what + " should be an address like https://server.example/v1"
+		}
+	default:
+		if endpoint != "" && !validHTTPAddr(endpoint) {
+			return what + " should be an address like https://api.example.com/v1"
+		}
+	}
+	return ""
+}
+
+func validHTTPAddr(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
 }

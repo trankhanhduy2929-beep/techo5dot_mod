@@ -1,10 +1,10 @@
 # TECHO5 Dot mod — Hướng dẫn tiếng Việt từ A đến Z
 
-Đây là README chính thức của bản firmware **TECHO5 Dot mod v1.0.84** trong repo
+Đây là README chính thức của bản firmware **TECHO5 Dot mod v1.0.85** trong repo
 `https://github.com/trankhanhduy2929-beep/techo5dot_mod`.
 
 - Branch chính: **`main`**
-- Release hiện tại: **`dot-v1.0.84`**
+- Release hiện tại: **`dot-v1.0.85`**
 - Source: `techo5/` (daemon Go) + `techo5-dot/` (installer, rootfs, kernel module, release tools)
 
 > Bản gốc: TECHO5 Dot của HuskerMinion (MIT). Bản này thêm:
@@ -33,6 +33,8 @@ Các tính năng chính:
 - **Wi-Fi motion**: dùng chính chip Wi-Fi làm cảm biến chuyển động.
 - **Phím tắt**: 2 lần nhấn = radio (mặc định), 3 lần nhấn = tùy chọn.
 - **Ring tự giảm khi tối**.
+- **STT/TTS/AI trực tiếp**: Wyoming, OpenAI, Groq, Google Cloud, ElevenLabs hoặc endpoint tùy chỉnh;
+  có thể chạy không cần HA Assist. Realtime voice với OpenAI/xAI/Gemini.
 - **Cập nhật online** qua Home Assistant, A/B slot, tự rollback nếu không lên.
 
 ---
@@ -193,12 +195,12 @@ python tools\install-dot.py
 Hoặc chỉ định rõ bản và tên:
 
 ```powershell
-python tools\install-dot.py --serial G090L91181330QUK --name "Echo Dot phòng khách" --release dot-v1.0.84
+python tools\install-dot.py --serial G090L91181330QUK --name "Echo Dot phòng khách" --release dot-v1.0.85
 ```
 
 Các tùy chọn hữu ích:
 
-- `--release dot-v1.0.84` — chọn bản (mặc định `latest` = bản mới nhất).
+- `--release dot-v1.0.85` — chọn bản (mặc định `latest` = bản mới nhất).
 - `--name "Tên"` — tên Home Assistant cho máy chưa có identity.
 - `--wifi "TEN_WIFI"` — nếu Fire OS chưa lưu Wi-Fi; sẽ hỏi mật khẩu.
 - `--wifi-passphrase-file <file>` — đọc mật khẩu Wi-Fi từ file (cho script).
@@ -307,6 +309,57 @@ Bản mod tắt key, nên entry cũ còn key sẽ **không kết nối được*
 
 ---
 
+## 10.1. Chạy trực tiếp với dịch vụ STT / TTS / AI
+
+Ngoài Home Assistant Assist, loa có thể tự chạy cả lượt nói chuyện: **STT → AI → TTS**.
+Không cần HA cho phần voice (HA vẫn cần nếu muốn điều khiển entity của HA).
+
+Vào **Voice → Voice assistant → Answered by** = `Speech and a chat model, directly`, rồi điền:
+
+| Phần | Provider | Endpoint / Model / Voice |
+|---|---|---|
+| STT | Wyoming | `IP:10300` (faster-whisper) |
+| STT | OpenAI | `https://api.openai.com/v1`, model `whisper-1` |
+| STT | Groq | `https://api.groq.com/openai/v1`, model `whisper-large-v3-turbo` |
+| STT | Google Cloud | `https://speech.googleapis.com`, key Google Cloud |
+| STT | ElevenLabs | `https://api.elevenlabs.io`, model `scribe_v1` |
+| STT | Custom | Endpoint OpenAI-compatible của bạn |
+| TTS | Wyoming | `IP:10200` (Piper), voice `vi_VN-...` nếu có |
+| TTS | OpenAI | `https://api.openai.com/v1`, model `tts-1`, voice `alloy` |
+| TTS | Groq | `https://api.groq.com/openai/v1`, model `playai-tts` (nếu tài khoản có) |
+| TTS | Google Cloud | `https://texttospeech.googleapis.com`, voice `vi-VN-Standard-A` |
+| TTS | ElevenLabs | `https://api.elevenlabs.io`, **Voice ID**, model `eleven_multilingual_v2` |
+| TTS | Custom | Endpoint OpenAI-compatible của bạn |
+| AI | OpenAI | `https://api.openai.com/v1`, model như `gpt-4o-mini` |
+| AI | Groq | `https://api.groq.com/openai/v1`, model như `llama-3.3-70b-versatile` |
+| AI | Google Gemini | `https://generativelanguage.googleapis.com/v1beta/openai`, model như `gemini-2.5-flash` |
+| AI | Custom | Endpoint OpenAI-compatible, ví dụ Ollama/llama.cpp/LiteLLM |
+
+- **Language**: điền `vi` cho tiếng Việt. Google tự đổi thành `vi-VN`; OpenAI/Groq/ElevenLabs nhận `vi`.
+- **Custom**: dùng API OpenAI-compatible (`/audio/transcriptions`, `/audio/speech`, `/chat/completions`).
+  Có thể dán đầy đủ endpoint hoặc base URL; loa tự nối path.
+- **Key** được lưu trên loa, không hiện lại sau khi Save. Đổi provider/endpoint thì phải nhập key mới.
+- **Model** phải hỗ trợ **tool calling** nếu muốn AI tự đặt timer/alarm, mở radio, chỉnh volume,
+  gọi máy khác. Không hỗ trợ tool thì vẫn trả lời, nhưng không điều khiển được loa.
+- **Google/ElevenLabs** ở đây là API cloud chính thức; cần bật billing/API key tương ứng.
+- **Groq TTS** phụ thuộc model/tài khoản Groq; nếu tài khoản không có TTS, dùng OpenAI/ElevenLabs
+  hoặc custom endpoint.
+- Không chạy STT/TTS/LLM local ngay trên Dot 2 được; hãy đặt Wyoming/LLM trên HA, mini PC,
+  Raspberry Pi hoặc dùng cloud.
+
+### Realtime voice (một key AI, không cần STT/TTS riêng)
+
+Vào **Voice → More → Realtime voice**:
+
+- Provider: **OpenAI**, **xAI (Grok)** hoặc **Google Gemini**.
+- Điền **Key**; Model/Voice để trống dùng mặc định.
+- Tick wake word muốn dùng realtime voice → **Save**.
+- Loa gửi audio trực tiếp lên provider và nhận giọng nói về; mặc định giới hạn **30 phút/ngày**.
+- Muốn AI điều khiển Home Assistant: thêm **MCP Server** trong HA, tạo token user không admin rồi
+  dán vào ô **Home Assistant token for its MCP server**.
+
+---
+
 ## 11. Trang setup
 
 - Giữ **Action ~1 giây** → `http://<IP>:8181/setup`.
@@ -314,6 +367,8 @@ Bản mod tắt key, nên entry cũ còn key sẽ **không kết nối được*
 - Các tab: **Status**, **Alarms & Timers**, **Sound**, **Voice**, **Screen**, **Cameras**,
   **Network**, **Privacy**, **System**.
 - Mục hay dùng:
+  - **Voice → Voice assistant**: chọn HA Assist hoặc STT/TTS/AI trực tiếp.
+  - **Voice → More → Realtime voice**: OpenAI/xAI/Gemini speech-to-speech.
   - **Network → Wi-Fi**: đổi/quét Wi-Fi.
   - **Network → Home Assistant API**: bật/tắt/đổi key.
   - **System → Action button**: phím tắt 2/3 lần.
@@ -435,7 +490,7 @@ Sendspin, Snapcast, SIP call, Drop In, SSH, Tailscale/NetBird, light ring, EQ, v
   trang setup.
 - Update ghi vào slot còn trống, reboot thử; nếu không healthy sẽ **tự quay lại slot cũ**.
 - **Auto install**: tùy chọn trên trang setup; mặc định tắt. Có thể bật beta/stable.
-- Bản hiện tại `dot-v1.0.84`; các bản sau chỉ cần tạo release mới cùng repo; không cần cài USB.
+- Bản hiện tại `dot-v1.0.85`; các bản sau chỉ cần tạo release mới cùng repo; không cần cài USB.
 - Update online không mang boot image/kernel; chỉ root filesystem. Nếu cần đổi boot image
   (kernel), dùng `tools/update-boot.py` (xem docs gốc).
 
@@ -647,7 +702,7 @@ cd techo5dot_mod\techo5-dot
 python tools\install-dot.py --dry-run
 
 # 4. Cài
-python tools\install-dot.py --release dot-v1.0.84
+python tools\install-dot.py --release dot-v1.0.85
 
 # 5. HA → Add ESPHome → IP loa, port 6053, key trống
 # 6. Trang setup: http://<IP>:8181/setup (giữ Action 1s, bấm Action để vào)
