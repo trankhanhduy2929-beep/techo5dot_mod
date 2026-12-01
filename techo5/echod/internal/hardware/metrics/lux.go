@@ -1,0 +1,85 @@
+package metrics
+
+import (
+	"math"
+	"path/filepath"
+	"strconv"
+)
+
+// LuxPath is the file the light sensor's reading comes from, empty when the board has none. Two parts
+// turn up across units: a tsl2584tsv on an IIO driver, or a tsl2540 on a vendor one with no IIO device
+// at all. Looked for once, at start-up.
+//
+// On mainline kernels: the Echo Show 5's JSA1214, and the Surface RT's ambient light sensor behind its
+// HID sensor hub, which hid-sensor-als names "als" (lux in in_illuminance_raw, scale 1, offset 0 on the
+// unit, 2026-10-30).
+//
+// Reading the calibrated value either driver offers beside these crashes the device.
+func (r Reader) LuxPath() string {
+	for i := range 8 {
+		at := r.path("sys/bus/iio/devices/iio:device"+strconv.Itoa(i)) + "/illuminance0_input"
+
+		if _, err := number(at); err == nil {
+			return at
+		}
+	}
+	iio, _ := filepath.Glob(r.path("sys/bus/iio/devices/iio:device*"))
+	for _, dir := range iio {
+		name, _ := text(filepath.Join(dir, "name"))
+		if name != "jsa1214" && name != "als" {
+			continue
+		}
+		at := filepath.Join(dir, "in_illuminance_raw")
+		if r.Lux(at).Known {
+			return at
+		}
+	}
+
+	// The Echo Dot 5th gen's TSL2540, raw counts the daemon turns into lux itself (lux_tsl2540.go).
+	if at := r.tsl2540Path(); at != "" {
+		return at
+	}
+
+	vendor, _ := filepath.Glob(r.path("sys/bus/i2c/devices/*/als_lux"))
+	for _, at := range vendor {
+		if _, err := number(at); err == nil {
+			return at
+		}
+	}
+	return ""
+}
+
+// Lux is how bright the room is, read from the file LuxPath found.
+//
+// The driver holds a converted value and hands back the last one, so a read costs about ten
+// milliseconds rather than the integration time. There is no buffer, trigger or event to wait on, so
+// asking is the only way to have the number.
+func (r Reader) Lux(path string) Reading {
+	if path == "" {
+		return Reading{}
+	}
+
+	if filepath.Base(path) == "in_intensity0_raw" {
+		return r.tsl2540Lux(path)
+	}
+
+	lux, err := number(path)
+	if err != nil {
+		return Reading{}
+	}
+	if filepath.Base(path) == "in_illuminance_raw" {
+		scale, err := number(filepath.Join(filepath.Dir(path), "in_illuminance_scale"))
+		if err != nil || scale <= 0 {
+			return Reading{}
+		}
+		offset, err := number(filepath.Join(filepath.Dir(path), "in_illuminance_offset"))
+		if err != nil {
+			offset = 0
+		}
+		lux = (lux + offset) * scale
+	}
+	if lux < 0 || math.IsNaN(lux) || math.IsInf(lux, 0) {
+		return Reading{}
+	}
+	return known(lux)
+}

@@ -1,0 +1,12 @@
+/secrets/
+/techo5/build/
+/techo5/backups/
+/techo5-dot/build/
+/techo5-dot/backups/
+/techo5-dot/bin/
+/techo5-dot/inputs/
+/techo5-dot/firmware/
+/techo5-dot/toolchain/
+/techo5-dot/device-logs/
+*.bin
+*.zip
