@@ -277,6 +277,20 @@ Bản mod tắt key, nên entry cũ còn key sẽ **không kết nối được*
 2. **Add Integration → ESPHome** lại với **key trống** như trên.
 3. Không cần xóa dữ liệu trên loa.
 
+### Nếu loa tự báo cần key dù đang để tắt
+
+Một Home Assistant/ESPHome client khác từng thêm loa **có key** sẽ provision key lên loa.
+Log echod có `encryption key provisioned`, mDNS chuyển `key=set`; HA sau đó thấy thiết bị cần key
+và hỏi. Cách đưa về plaintext:
+
+1. Vào setup page → **Network → Home Assistant API** → tắt **Encrypt the API with a key** → Save.
+2. Hoặc khởi động lại echod (rút/cắm điện hoặc `killall echod` qua USB console).
+3. Kiểm tra log có `plaintext api: no encryption` và `advertising over mdns ... key=none`.
+4. Xóa entry ESPHome cũ trong HA rồi Add lại với **key trống**; đừng dán key trong
+   `backups/<serial>/home-assistant.key`.
+
+Nếu một HA khác vẫn còn entry của loa với key, nó có thể provision lại; xóa entry ở HA đó.
+
 ---
 
 ## 10. API key: bật/tắt và đổi key
