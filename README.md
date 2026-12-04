@@ -1,10 +1,10 @@
 # Dcore — Hướng dẫn tiếng Việt từ A đến Z
 
-Đây là README chính thức của bản firmware **Dcore v2.0.0** trong repo
+Đây là README chính thức của bản firmware **Dcore v2.0.1** trong repo
 `https://github.com/trankhanhduy2929-beep/techo5dot_mod`.
 
 - Branch chính: **`main`**
-- Release hiện tại: **`dcore-v2.0.0`**
+- Release hiện tại: **`dcore-v2.0.1`**
 - Source: `techo5/` (daemon Go) + `techo5-dot/` (installer, rootfs, kernel module, release tools)
 
 > Bản gốc: TECHO5 Dot của HuskerMinion (MIT). Bản này thêm:
@@ -195,12 +195,12 @@ python tools\install-dot.py
 Hoặc chỉ định rõ bản và tên:
 
 ```powershell
-python tools\install-dot.py --serial G090L91181330QUK --name "Echo Dot phòng khách" --release dcore-v2.0.0
+python tools\install-dot.py --serial G090L91181330QUK --name "Echo Dot phòng khách" --release dcore-v2.0.1
 ```
 
 Các tùy chọn hữu ích:
 
-- `--release dcore-v2.0.0` — chọn bản (mặc định `latest` = bản mới nhất).
+- `--release dcore-v2.0.1` — chọn bản (mặc định `latest` = bản mới nhất).
 - `--name "Tên"` — tên Home Assistant cho máy chưa có identity.
 - `--wifi "TEN_WIFI"` — nếu Fire OS chưa lưu Wi-Fi; sẽ hỏi mật khẩu.
 - `--wifi-passphrase-file <file>` — đọc mật khẩu Wi-Fi từ file (cho script).
@@ -512,7 +512,7 @@ Sendspin, Snapcast, SIP call, Drop In, SSH, Tailscale/NetBird, light ring, EQ, v
   trang setup.
 - Update ghi vào slot còn trống, reboot thử; nếu không healthy sẽ **tự quay lại slot cũ**.
 - **Auto install**: tùy chọn trên trang setup; mặc định tắt. Có thể bật beta/stable.
-- Bản hiện tại `dcore-v2.0.0`; các bản sau chỉ cần tạo release mới cùng repo; không cần cài USB.
+- Bản hiện tại `dcore-v2.0.1`; các bản sau chỉ cần tạo release mới cùng repo; không cần cài USB.
 - Update online không mang boot image/kernel; chỉ root filesystem. Nếu cần đổi boot image
   (kernel), dùng `tools/update-boot.py` (xem docs gốc).
 
@@ -641,7 +641,7 @@ export GOOS=linux GOARCH=arm GOARM=7 CGO_ENABLED=0
 cd techo5/echod
 go build -tags dot -trimpath \
   -ldflags "-s -w \
-    -X 'github.com/HuskerMinion/techo5/echod/internal/layout.Version=v2.0.0' \
+    -X 'github.com/HuskerMinion/techo5/echod/internal/layout.Version=v2.0.1' \
     -X 'github.com/HuskerMinion/techo5/echod/internal/layout.GitCommit=mod' \
     -X 'github.com/HuskerMinion/techo5/echod/internal/layout.BuildDate=2026-12-01T00:00:00Z'" \
   -o ../../dcore-arm-dot ./cmd/echod
@@ -664,13 +664,13 @@ Từ `techo5/echod`:
 
 ```sh
 go run ./cmd/mkmanifest \
-  -version v2.0.0 \
-  -title "Dcore v2.0.0 (mod)" \
+  -version v2.0.1 \
+  -title "Dcore v2.0.1 (mod)" \
   -notes "..." \
-  -release-url "https://github.com/trankhanhduy2929-beep/techo5dot_mod/releases/tag/dcore-v2.0.0" \
-  -from "https://github.com/trankhanhduy2929-beep/techo5dot_mod/releases/download/dcore-v2.0.0" \
+  -release-url "https://github.com/trankhanhduy2929-beep/techo5dot_mod/releases/tag/dcore-v2.0.1" \
+  -from "https://github.com/trankhanhduy2929-beep/techo5dot_mod/releases/download/dcore-v2.0.1" \
   -arm-dot dcore-arm-dot \
-  -rootfs-arm-dot dcore-rootfs-v2.0.0.tar.gz \
+  -rootfs-arm-dot dcore-rootfs-v2.0.1.tar.gz \
   -asset techo5-dot-kernel-bt.zImage-dtb \
   -asset techo5-dot-rescue-apks.tar \
   -out manifest.json \
@@ -681,10 +681,10 @@ Manifest sẽ có `manifest.json` + `manifest.json.sig`.
 
 ### 17.5 GitHub release
 
-Tạo release tag `dcore-v2.0.0` và upload:
+Tạo release tag `dcore-v2.0.1` và upload:
 
 - `manifest.json`, `manifest.json.sig`
-- `dcore-rootfs-v2.0.0.tar.gz`
+- `dcore-rootfs-v2.0.1.tar.gz`
 - `dcore-arm-dot`
 - `techo5-dot-kernel-bt.zImage-dtb`
 - `techo5-dot-rescue-apks.tar`
@@ -724,7 +724,7 @@ cd techo5dot_mod\techo5-dot
 python tools\install-dot.py --dry-run
 
 # 4. Cài
-python tools\install-dot.py --release dcore-v2.0.0
+python tools\install-dot.py --release dcore-v2.0.1
 
 # 5. HA → Add ESPHome → IP loa, port 6053, key trống
 # 6. Trang setup: http://<IP>:8181/setup (giữ Action 1s, bấm Action để vào)
