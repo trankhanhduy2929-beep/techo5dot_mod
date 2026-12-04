@@ -85,8 +85,9 @@ func brainSection(w http.ResponseWriter, token string) {
 	 <label for="stt">Endpoint</label>
 	 <input id="stt" name="stt" value="%s" placeholder="%s" autocomplete="off">
 	 <p class="note">Wyoming takes host:port; cloud providers take a base URL, empty for the service's own.</p>
-	 <label for="sttmodel">Model</label>
+	 <label for="sttmodel">Model (empty = auto)</label>
 	 <input id="sttmodel" name="sttmodel" value="%s" placeholder="%s" autocomplete="off">
+	 <p class="note">Để trống: OpenAI whisper-1, Groq whisper-large-v3-turbo, ElevenLabs scribe_v1.</p>
 	 <label for="language">Language</label>
 	 <input id="language" name="language" value="%s" placeholder="vi" maxlength="16" autocomplete="off">
 	 %s
@@ -96,12 +97,14 @@ func brainSection(w http.ResponseWriter, token string) {
 	 <label for="tts">Endpoint</label>
 	 <input id="tts" name="tts" value="%s" placeholder="%s" autocomplete="off">
 	 <p class="note">Wyoming takes host:port; cloud providers take a base URL, empty for the service's own.</p>
-	 <label for="ttsmodel">Model</label>
+	 <label for="ttsmodel">Model (empty = auto)</label>
 	 <input id="ttsmodel" name="ttsmodel" value="%s" placeholder="%s" autocomplete="off">
-	 <label for="voice">Voice</label>
+	 <p class="note">Để trống: OpenAI tts-1, Groq playai-tts, ElevenLabs eleven_multilingual_v2.</p>
+	 <label for="voice">Voice (empty = auto)</label>
 	 <input id="voice" name="voice" value="%s" placeholder="%s" autocomplete="off">
-	 <p class="note">Piper: en_US-lessac-medium. OpenAI: alloy. Google: a voice name. ElevenLabs: the
-	  voice id. Empty is the service's default where it has one.</p>
+	 <p class="note">Empty chooses the service's own: OpenAI alloy, ElevenLabs Rachel, Piper and Google
+	  their server/default. Dán nhiều key vào ô trên, mỗi dòng một key; loa tự thử key kế tiếp khi key
+	  trước hết hạn mức, bị từ chối hoặc bị giới hạn tốc độ.</p>
 	 %s
 	 <h3>Chat model</h3>
 	 <label for="llmprovider">Provider</label>
@@ -110,7 +113,7 @@ func brainSection(w http.ResponseWriter, token string) {
 	 <input id="llm" name="llm" value="%s" placeholder="%s" autocomplete="off">
 	 <p class="note">Empty uses the provider's own address. A full OpenAI-compatible endpoint, like
 	  http://192.168.1.20:8080/v1, is used as typed.</p>
-	 <label for="model">Model</label>
+	 <label for="model">Model (empty = auto)</label>
 	 <input id="model" name="model" value="%s" placeholder="only if the server has several" autocomplete="off">
 	 %s
 	 </div>
@@ -136,15 +139,15 @@ func brainSection(w http.ResponseWriter, token string) {
 		brainProviderOptions(b.STTProviderName(), config.STTProviders),
 		html.EscapeString(b.STT), html.EscapeString(brainPlaceholder(b.STTProviderName(), "stt")),
 		html.EscapeString(b.STTModel), html.EscapeString(brainModelPlaceholder(b.STTProviderName(), "stt")),
-		html.EscapeString(b.Language), secretField("sttkey", "Key", "sttkey", b.STTKey != "", "nosttkey"),
+		html.EscapeString(b.Language), secretListField("sttkey", "API keys (one per line)", "sttkey", b.STTKey != "", "nosttkey"),
 		brainProviderOptions(b.TTSProviderName(), config.TTSProviders),
 		html.EscapeString(b.TTS), html.EscapeString(brainPlaceholder(b.TTSProviderName(), "tts")),
 		html.EscapeString(b.TTSModel), html.EscapeString(brainModelPlaceholder(b.TTSProviderName(), "tts")),
 		html.EscapeString(b.Voice), html.EscapeString(brainVoicePlaceholder(b.TTSProviderName())),
-		secretField("ttskey", "Key", "ttskey", b.TTSKey != "", "nottskey"),
+		secretListField("ttskey", "API keys (one per line)", "ttskey", b.TTSKey != "", "nottskey"),
 		brainProviderOptions(b.LLMProviderName(), config.LLMProviders),
 		html.EscapeString(b.LLM), html.EscapeString(brainPlaceholder(b.LLMProviderName(), "llm")),
-		html.EscapeString(b.Model), secretField("key", "Key", "key", b.Key != "", "nokey"),
+		html.EscapeString(b.Model), secretListField("key", "API keys (one per line)", "key", b.Key != "", "nokey"),
 		html.EscapeString(b.Search), html.EscapeString(b.Reader), html.EscapeString(b.News), html.EscapeString(b.Prompt))
 	sectionClose(w)
 }
@@ -243,7 +246,7 @@ func brainVoicePlaceholder(provider string) string {
 	case "google":
 		return "vi-VN-Standard-A"
 	case "elevenlabs":
-		return "voice id"
+		return "voice id (empty = Rachel)"
 	}
 	return "alloy"
 }
@@ -304,9 +307,12 @@ func saveBrain(r *http.Request) string {
 	sameSTT := existed.STTProviderName() == b.STTProviderName() && existed.STTServer() == b.STTServer()
 	sameTTS := existed.TTSProviderName() == b.TTSProviderName() && existed.TTSServer() == b.TTSServer()
 	sameLLM := existed.LLMProviderName() == b.LLMProviderName() && existed.LLMServer() == b.LLMServer()
-	sttKey := r.PostFormValue("nosttkey") != "yes" && v("sttkey") == "" && sameSTT
-	ttsKey := r.PostFormValue("nottskey") != "yes" && v("ttskey") == "" && sameTTS
-	llmKey := r.PostFormValue("nokey") != "yes" && v("key") == "" && sameLLM
+	sttInput := cleanKeys(r.PostFormValue("sttkey"))
+	ttsInput := cleanKeys(r.PostFormValue("ttskey"))
+	llmInput := cleanKeys(r.PostFormValue("key"))
+	sttKey := r.PostFormValue("nosttkey") != "yes" && sttInput == "" && sameSTT
+	ttsKey := r.PostFormValue("nottskey") != "yes" && ttsInput == "" && sameTTS
+	llmKey := r.PostFormValue("nokey") != "yes" && llmInput == "" && sameLLM
 
 	if b.Mode == config.BrainDirect || b.STT != "" {
 		if problem := checkSpeechEndpoint("speech to text", b.STTProviderName(), b.STT); problem != "" {
@@ -341,7 +347,7 @@ func saveBrain(r *http.Request) string {
 				return "answering directly needs a speech-to-text endpoint"
 			}
 		default:
-			if !sttKey && v("sttkey") == "" {
+			if !sttKey && sttInput == "" {
 				return "speech to text: " + b.STTProviderName() + " needs an API key"
 			}
 		}
@@ -351,26 +357,18 @@ func saveBrain(r *http.Request) string {
 				return "answering directly needs a text-to-speech endpoint"
 			}
 		default:
-			if !ttsKey && v("ttskey") == "" {
+			if !ttsKey && ttsInput == "" {
 				return "text to speech: " + b.TTSProviderName() + " needs an API key"
 			}
 		}
-		if b.TTSProviderName() == "elevenlabs" && b.Voice == "" {
-			return "ElevenLabs needs a voice id"
-		}
 		if b.LLMProviderName() == "custom" {
 			// Checked above.
-		} else if !llmKey && v("key") == "" {
+		} else if !llmKey && llmInput == "" {
 			return "the chat model: " + b.LLMProviderName() + " needs an API key"
 		}
 	}
 	if strings.ContainsAny(b.Voice+b.Language+b.Model+b.STTModel+b.TTSModel, "\r\n") {
 		return "the voice, language and models are one line each"
-	}
-	for _, key := range []string{v("sttkey"), v("ttskey"), v("key")} {
-		if strings.ContainsAny(key, "\r\n") {
-			return "a key is one line"
-		}
 	}
 	if err := config.Set().Brain().Set(b); err != nil {
 		return "could not save it: " + err.Error()
@@ -383,13 +381,13 @@ func saveBrain(r *http.Request) string {
 		{"ttskey", "text-to-speech", config.Set().Brain().SetTTSKey},
 		{"key", "chat model", config.Set().Brain().SetKey},
 	} {
-		switch key := v(k.name); {
+		switch key := r.PostFormValue(k.name); {
 		case r.PostFormValue("no"+k.name) == "yes" || (k.name == "key" && r.PostFormValue("nokey") == "yes"):
 			if err := k.save(""); err != nil {
 				return "could not remove the " + k.what + " key: " + err.Error()
 			}
 		case key != "":
-			if err := k.save(key); err != nil {
+			if err := k.save(cleanKeys(key)); err != nil {
 				return "could not save the " + k.what + " key: " + err.Error()
 			}
 		}
@@ -421,6 +419,10 @@ func checkSpeechEndpoint(what, provider, endpoint string) string {
 		}
 	}
 	return ""
+}
+
+func cleanKeys(s string) string {
+	return strings.Join(config.KeyList(s), "\n")
 }
 
 func validHTTPAddr(raw string) bool {

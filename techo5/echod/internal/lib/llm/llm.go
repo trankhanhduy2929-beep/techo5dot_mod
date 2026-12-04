@@ -44,8 +44,9 @@ type Tool struct {
 
 // Client is one endpoint.
 type Client struct {
-	Base  string // like http://192.168.1.20:8080/v1
-	Key   string
+	Base  string   // like http://192.168.1.20:8080/v1
+	Key   string   // one key, kept for old callers
+	Keys  []string // the keys in the order they are tried
 	Model string
 	HTTP  *http.Client
 
@@ -130,8 +131,60 @@ func refusedReasoning(err error) bool {
 	return false
 }
 
-// post sends one request, returning the answer's status with it.
+// post sends one request, trying each key in turn when an answer says the key is out of quota,
+// refused or rate limited. A model endpoint with no key is one attempt with no key.
 func (c *Client) post(ctx context.Context, req map[string]any) (Message, int, error) {
+	var last Message
+	var status int
+	var err error
+	for _, key := range c.keyList() {
+		last, status, err = c.postWithKey(ctx, req, key)
+		if err == nil {
+			return last, status, nil
+		}
+		if !retryableStatus(status) {
+			return last, status, err
+		}
+	}
+	return last, status, err
+}
+
+func (c *Client) keyList() []string {
+	raw := c.Keys
+	if len(raw) == 0 {
+		raw = []string{c.Key}
+	}
+	var out []string
+	seen := make(map[string]bool)
+	for _, s := range raw {
+		for _, k := range strings.FieldsFunc(s, func(r rune) bool {
+			return r == '\n' || r == '\r' || r == ',' || r == ';'
+		}) {
+			k = strings.TrimSpace(k)
+			if !seen[k] {
+				seen[k] = true
+				out = append(out, k)
+			}
+		}
+	}
+	if len(out) == 0 {
+		out = append(out, "")
+	}
+	return out
+}
+
+func retryableStatus(status int) bool {
+	switch status {
+	case http.StatusUnauthorized, http.StatusPaymentRequired, http.StatusForbidden,
+		http.StatusRequestTimeout, http.StatusTooManyRequests,
+		http.StatusInternalServerError, http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
+		return true
+	}
+	return false
+}
+
+// postWithKey is one request with one key.
+func (c *Client) postWithKey(ctx context.Context, req map[string]any, key string) (Message, int, error) {
 	body, err := json.Marshal(req)
 	if err != nil {
 		return Message{}, 0, err
@@ -141,8 +194,8 @@ func (c *Client) post(ctx context.Context, req map[string]any) (Message, int, er
 		return Message{}, 0, err
 	}
 	r.Header.Set("Content-Type", "application/json")
-	if c.Key != "" {
-		r.Header.Set("Authorization", "Bearer "+c.Key)
+	if key != "" {
+		r.Header.Set("Authorization", "Bearer "+key)
 	}
 	hc := c.HTTP
 	if hc == nil {

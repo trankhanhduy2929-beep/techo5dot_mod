@@ -191,6 +191,50 @@ func (b Brain) LLMServer() string {
 	return ""
 }
 
+// LLMModel is the model asked for: the one typed, or the provider's everyday default so a key alone
+// is enough to set it up.
+func (b Brain) LLMModel() string {
+	if b.Model != "" {
+		return b.Model
+	}
+	switch b.LLMProviderName() {
+	case "openai":
+		return "gpt-4o-mini"
+	case "groq":
+		return "llama-3.3-70b-versatile"
+	case "google":
+		return "gemini-2.5-flash"
+	}
+	return ""
+}
+
+// KeyList is a key field as keys: one a line, or separated by commas or semicolons. An old setup
+// with one key is still one key, and a cloud service with no key is one empty attempt for a custom
+// endpoint that needs none.
+func KeyList(s string) []string {
+	var out []string
+	seen := make(map[string]bool)
+	for _, line := range strings.FieldsFunc(s, func(r rune) bool {
+		return r == '\n' || r == '\r' || r == ',' || r == ';'
+	}) {
+		key := strings.TrimSpace(line)
+		if key != "" && !seen[key] {
+			seen[key] = true
+			out = append(out, key)
+		}
+	}
+	return out
+}
+
+// STTKeys is the speech-to-text keys entered, in the order they are tried.
+func (b Brain) STTKeys() []string { return KeyList(b.STTKey) }
+
+// TTSKeys is the text-to-speech keys entered, in the order they are tried.
+func (b Brain) TTSKeys() []string { return KeyList(b.TTSKey) }
+
+// LLMKeys is the chat model's keys entered, in the order they are tried.
+func (b Brain) LLMKeys() []string { return KeyList(b.Key) }
+
 // STTReady is whether speech to text has what it needs.
 func (b Brain) STTReady() bool {
 	p := b.STTProviderName()
@@ -209,9 +253,6 @@ func (b Brain) STTReady() bool {
 func (b Brain) TTSReady() bool {
 	p := b.TTSProviderName()
 	if !known(p, TTSProviders) {
-		return false
-	}
-	if p == "elevenlabs" && b.Voice == "" {
 		return false
 	}
 	switch p {

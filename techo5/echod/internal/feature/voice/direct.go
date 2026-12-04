@@ -147,7 +147,7 @@ func (d *direct) answer(ctx context.Context, pcm []byte) {
 	}
 
 	voice, err := speech.Synthesize(ctx, speech.TTS{
-		Provider: b.TTSProviderName(), Endpoint: b.TTSServer(), Key: b.TTSKey,
+		Provider: b.TTSProviderName(), Endpoint: b.TTSServer(), Key: b.TTSKey, Keys: b.TTSKeys(),
 		Model: b.TTSModel, Voice: b.Voice, Language: b.Language,
 	}, reply)
 	if err != nil {
@@ -176,7 +176,7 @@ func transcribe(ctx context.Context, b config.Brain, pcm []byte) (string, error)
 	}
 	samples = media.Normalize(samples)
 	return speech.Transcribe(ctx, speech.STT{
-		Provider: b.STTProviderName(), Endpoint: b.STTServer(), Key: b.STTKey,
+		Provider: b.STTProviderName(), Endpoint: b.STTServer(), Key: b.STTKey, Keys: b.STTKeys(),
 		Model: b.STTModel, Language: b.Language,
 	}, samples)
 }

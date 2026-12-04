@@ -58,3 +58,21 @@ func typedSecret(id, label, name, attrs string) string {
 	 <label class="show" hidden><input type="checkbox" data-show="%[1]s"> Show</label>`,
 		html.EscapeString(id), html.EscapeString(label), html.EscapeString(name), attrs)
 }
+
+// secretListField is secretField's textarea form: several keys, one a line, that are never drawn
+// back into the page. A saved list is said to be there; typing a new list replaces it whole.
+func secretListField(id, label, name string, saved bool, remove string) string {
+	said := secretNone
+	if saved {
+		said = secretSaved
+	}
+	out := fmt.Sprintf(`<label for="%[1]s">%[2]s</label>
+	 <textarea id="%[1]s" name="%[3]s" rows="3" autocomplete="off" spellcheck="false"></textarea>
+	 <p class="note secret">%[4]s</p>`,
+		html.EscapeString(id), html.EscapeString(label), html.EscapeString(name), said)
+	if saved && remove != "" {
+		out += fmt.Sprintf(`<p class="secret"><label><input type="checkbox" name="%s" value="yes"> Remove the saved ones</label></p>`,
+			html.EscapeString(remove))
+	}
+	return out
+}

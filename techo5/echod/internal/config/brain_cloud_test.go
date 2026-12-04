@@ -1,6 +1,9 @@
 package config
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // A direct turn with cloud services is ready with their keys, not with an empty address; a Wyoming
 // turn still needs the address it always did, and a custom endpoint may be keyless.
@@ -78,5 +81,26 @@ func TestBrainWriterKeepsAKeyOnlyForItsService(t *testing.T) {
 	}
 	if got := st.Get().Brain.STTKey; got != "" {
 		t.Errorf("a changed speech service kept its key: %q", got)
+	}
+}
+
+// A key field is a list: one a line or separated by commas, and an empty model chooses the
+// provider's everyday one.
+func TestKeysAndDefaultModels(t *testing.T) {
+	b := Brain{Key: "sk-one\nsk-two,sk-three; sk-two", Model: ""}
+	if got := strings.Join(b.LLMKeys(), ","); got != "sk-one,sk-two,sk-three" {
+		t.Errorf("keys %q", got)
+	}
+	for provider, want := range map[string]string{
+		"openai": "gpt-4o-mini", "groq": "llama-3.3-70b-versatile", "google": "gemini-2.5-flash",
+	} {
+		b.LLMProvider = provider
+		if got := b.LLMModel(); got != want {
+			t.Errorf("%s's model %q, want %q", provider, got, want)
+		}
+	}
+	b.Model = "mine"
+	if b.LLMModel() != "mine" {
+		t.Error("a typed model was not used")
 	}
 }

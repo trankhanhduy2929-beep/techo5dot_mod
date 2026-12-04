@@ -67,3 +67,27 @@ func TestDirectCloudBrainRefusesAMissingKey(t *testing.T) {
 		t.Fatal("a cloud brain with no keys was saved")
 	}
 }
+
+func TestDirectCloudBrainSavesSeveralKeys(t *testing.T) {
+	config.Use(filepath.Join(t.TempDir(), "state.json"))
+	w := brainPost(url.Values{
+		"mode":        {"direct"},
+		"sttprovider": {"openai"},
+		"sttkey":      {"sk-stt-1\nsk-stt-2"},
+		"ttsprovider": {"openai"},
+		"ttskey":      {"sk-tts-1, sk-tts-2"},
+		"llmprovider": {"groq"},
+		"key":         {"gsk-1\ngsk-2"},
+		"language":    {"vi"},
+	})
+	if w.Code != 200 {
+		t.Fatalf("save refused: %s", w.Body.String())
+	}
+	b := config.Get().Brain
+	if !b.Direct() {
+		t.Fatalf("saved brain is not ready: %+v", b)
+	}
+	if len(b.STTKeys()) != 2 || len(b.TTSKeys()) != 2 || len(b.LLMKeys()) != 2 {
+		t.Errorf("keys: stt %v tts %v llm %v", b.STTKeys(), b.TTSKeys(), b.LLMKeys())
+	}
+}

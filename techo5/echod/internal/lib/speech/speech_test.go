@@ -219,3 +219,48 @@ func TestElevenLabsTranscribeAndSynthesize(t *testing.T) {
 		}
 	})
 }
+
+func TestSTTKeysAreTriedInOrder(t *testing.T) {
+	var seen []string
+	withServer(t, func(w http.ResponseWriter, r *http.Request) {
+		seen = append(seen, r.Header.Get("Authorization"))
+		if len(seen) == 1 {
+			http.Error(w, "quota", http.StatusTooManyRequests)
+			return
+		}
+		fmt.Fprint(w, `{"text":"ok"}`)
+	}, func(base string) {
+		got, err := Transcribe(context.Background(), STT{
+			Provider: OpenAI, Endpoint: base + "/v1", Keys: []string{"one", "two"},
+		}, []int16{1, 2, 3})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != "ok" || strings.Join(seen, ",") != "Bearer one,Bearer two" {
+			t.Errorf("heard %q after %v", got, seen)
+		}
+	})
+}
+
+func TestTTSKeysAreTriedInOrder(t *testing.T) {
+	var seen []string
+	withServer(t, func(w http.ResponseWriter, r *http.Request) {
+		seen = append(seen, r.Header.Get("Authorization"))
+		if len(seen) == 1 {
+			http.Error(w, "quota", http.StatusTooManyRequests)
+			return
+		}
+		w.Header().Set("Content-Type", "audio/wav")
+		_, _ = w.Write(testWAV())
+	}, func(base string) {
+		got, err := Synthesize(context.Background(), TTS{
+			Provider: OpenAI, Endpoint: base + "/v1", Keys: []string{"one", "two"},
+		}, "hello")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got) == 0 || strings.Join(seen, ",") != "Bearer one,Bearer two" {
+			t.Errorf("no speech after %v", seen)
+		}
+	})
+}

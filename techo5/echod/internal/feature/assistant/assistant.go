@@ -65,7 +65,7 @@ func (a *Assistant) Think(ctx context.Context, heard string) (string, error) {
 		return "", nil
 	}
 	b := config.Get().Brain
-	c := &llm.Client{Base: b.LLMServer(), Key: b.Key, Model: b.Model}
+	c := &llm.Client{Base: b.LLMServer(), Key: b.Key, Keys: b.LLMKeys(), Model: b.LLMModel()}
 
 	a.mu.Lock()
 	if time.Since(a.lastAt) > memory {
