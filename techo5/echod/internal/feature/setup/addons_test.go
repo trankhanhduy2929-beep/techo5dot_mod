@@ -18,7 +18,7 @@ import (
 func TestTheAddonWarningIsTheAgreedText(t *testing.T) {
 	text := strings.Join(strings.Fields(addonWarning), " ")
 	want := "<p><strong>Add-ons run on this device with access to its microphones, speaker, network and your Home " +
-		"Assistant connection.</strong> They are made and kept by their authors, not by TECHO5. Being listed here means " +
+		"Assistant connection.</strong> They are made and kept by their authors, not by Dcore. Being listed here means " +
 		"it was looked over when it was added. It doesn't mean it's safe, that it will keep working, or that later " +
 		"versions were checked. Only install add-ons from people you trust.</p>"
 	if text != want {
@@ -51,7 +51,7 @@ func TestAnAvailableAddonShowsTheWarningAndTheBox(t *testing.T) {
 		`value="addon-install"`, `name="id" value="techo5-plex"`, `name="version" value="0.2.0"`, `name="shown" value="abc123"`,
 		"Add-ons run on this device", "I understand the risk and want to install <strong>Plex player</strong> by <strong>HuskerMinion</strong>.",
 		"32500/tcp (control)", "32410-32414/udp (discovery)", "Runs as a user of its own, not as root.",
-		"about 40 MB of memory and 12 MB of storage", "Needs TECHO5 Echo Show v1.6.52 or later",
+		"about 40 MB of memory and 12 MB of storage", "Needs Dcore Echo Show v1.6.52 or later",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("lacks %q:\n%s", want, body)
@@ -70,8 +70,8 @@ func TestAnAvailableAddonShowsTheWarningAndTheBox(t *testing.T) {
 
 	// One that does not run here is shown without a form, with the reason.
 	w = httptest.NewRecorder()
-	addonsAvailable(w, "tok", []addons.Listing{plexListing(false, "needs TECHO5 v9.0.0 or later", false)})
-	if body := w.Body.String(); strings.Contains(body, "<form") || !strings.Contains(body, "needs TECHO5 v9.0.0 or later") {
+	addonsAvailable(w, "tok", []addons.Listing{plexListing(false, "needs Dcore v9.0.0 or later", false)})
+	if body := w.Body.String(); strings.Contains(body, "<form") || !strings.Contains(body, "needs Dcore v9.0.0 or later") {
 		t.Errorf("an add-on that does not run here:\n%s", body)
 	}
 }
@@ -101,24 +101,24 @@ func TestAnAvailableAddonListsItsExtraFiles(t *testing.T) {
 	}
 }
 
-// An add-on whose every version needs a newer TECHO5 is shown grayed, with its newest version's number
-// and that it needs a newer TECHO5, and nothing of what it asks, which this build did not read.
-func TestAnAddonForANewerTECHO5IsShownGrayed(t *testing.T) {
+// An add-on whose every version needs a newer Dcore is shown grayed, with its newest version's number
+// and that it needs a newer Dcore, and nothing of what it asks, which this build did not read.
+func TestAnAddonForANewerDcoreIsShownGrayed(t *testing.T) {
 	l := addons.Listing{
 		Addon: catalog.Addon{ID: "techo5-next", Name: "Next thing", Author: "HuskerMinion", Summary: "Does the next thing.",
 			Repo: "https://github.com/HuskerMinion/techo5-next", Skipped: []string{"1.0.0"}},
-		Version: catalog.Version{Version: "1.0.0"}, Why: "needs a newer TECHO5", NeedsNewer: true,
+		Version: catalog.Version{Version: "1.0.0"}, Why: "needs a newer Dcore", NeedsNewer: true,
 	}
 	w := httptest.NewRecorder()
 	addonsAvailable(w, "tok", []addons.Listing{l})
 	body := strings.Join(strings.Fields(w.Body.String()), " ")
 	for _, want := range []string{`style="opacity:.6"`, "Next thing <span class=\"note\">1.0.0, by HuskerMinion</span>",
-		"Not on this device: needs a newer TECHO5.", `href="https://github.com/HuskerMinion/techo5-next"`} {
+		"Not on this device: needs a newer Dcore.", `href="https://github.com/HuskerMinion/techo5-next"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("lacks %q:\n%s", want, body)
 		}
 	}
-	for _, not := range []string{"<form", "Needs TECHO5 ", "memory", "Runs as"} {
+	for _, not := range []string{"<form", "Needs Dcore ", "memory", "Runs as"} {
 		if strings.Contains(body, not) {
 			t.Errorf("has %q:\n%s", not, body)
 		}
@@ -161,7 +161,7 @@ func TestAnInstalledAddon(t *testing.T) {
 }
 
 // A running add-on says how much it writes a day, once that is known, and one that writes more than
-// TECHO5 itself says it wears the storage; a stopped one says nothing of it.
+// Dcore itself says it wears the storage; a stopped one says nothing of it.
 func TestAnAddonsWrites(t *testing.T) {
 	card := func(s addons.Status) string {
 		w := httptest.NewRecorder()
@@ -182,7 +182,7 @@ func TestAnAddonsWrites(t *testing.T) {
 		t.Errorf("100 kB a day:\n%s", body)
 	}
 	s.WritesPerDay, s.WritesMuch = 180<<20, true
-	if body := card(s); !strings.Contains(body, "Writes about 180 MB a day to storage, more than TECHO5 itself writes; it wears the device's storage.") {
+	if body := card(s); !strings.Contains(body, "Writes about 180 MB a day to storage, more than Dcore itself writes; it wears the device's storage.") {
 		t.Errorf("180 MB a day:\n%s", body)
 	}
 	s.State = addons.StateStopped

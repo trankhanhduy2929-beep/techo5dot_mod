@@ -13,7 +13,7 @@ func TestThePanelSaysAddonsAreNotHere(t *testing.T) {
 	w := httptest.NewRecorder()
 	addonsSection(w, "tok")
 	body := w.Body.String()
-	if !strings.Contains(body, "Add-ons are not part of TECHO5 Panel") || strings.Contains(body, "<form") {
+	if !strings.Contains(body, "Add-ons are not part of Dcore Panel") || strings.Contains(body, "<form") {
 		t.Errorf("the Panel's add-ons card:\n%s", body)
 	}
 }

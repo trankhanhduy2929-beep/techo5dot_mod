@@ -44,9 +44,9 @@ func init() {
 }
 
 // addonWarning is the warning every install shows, word for word as it was agreed
-// (TECHO5-ADDONS-PLAN.md), and what a hand-installed add-on is listed under, without the box.
+// (Dcore-ADDONS-PLAN.md), and what a hand-installed add-on is listed under, without the box.
 const addonWarning = `<p><strong>Add-ons run on this device with access to its microphones, speaker, network and
- your Home Assistant connection.</strong> They are made and kept by their authors, not by TECHO5. Being listed here
+ your Home Assistant connection.</strong> They are made and kept by their authors, not by Dcore. Being listed here
  means it was looked over when it was added. It doesn't mean it's safe, that it will keep working, or that later
  versions were checked. Only install add-ons from people you trust.</p>`
 
@@ -168,7 +168,7 @@ func addonsSection(w http.ResponseWriter, token string) {
 	f := addons.Get()
 	if !addons.Supported() {
 		sectionOpen(w, "addons", "Add-ons", "Not on Fire OS")
-		fmt.Fprint(w, `<p class="note" style="margin:0">Add-ons run on TECHO5's Linux, and this device is running Fire OS.</p>`)
+		fmt.Fprint(w, `<p class="note" style="margin:0">Add-ons run on Dcore's Linux, and this device is running Fire OS.</p>`)
 		sectionClose(w)
 		return
 	}
@@ -185,7 +185,7 @@ func addonsSection(w http.ResponseWriter, token string) {
 		summary = append(summary, count(free, "more available", "more available"))
 	}
 	sectionOpen(w, "addons", "Add-ons", summary...)
-	fmt.Fprint(w, `<p class="note" style="margin-top:0">Programs others have made for TECHO5, from TECHO5's catalog of
+	fmt.Fprint(w, `<p class="note" style="margin-top:0">Programs others have made for Dcore, from Dcore's catalog of
 	 add-ons it has looked over. Each runs from the device's storage, outlasts updates, and can be removed again
 	 here. <a href="https://github.com/HuskerMinion/techo5/blob/main/docs/setup.md#add-ons">About add-ons</a>.</p>`)
 
@@ -259,7 +259,7 @@ func addonsInstalled(w http.ResponseWriter, token string, f *addons.Feature, ins
 				html.EscapeString(until.Local().Format("15:04:05")))
 		}
 		if s.Withdrawn != "" {
-			fmt.Fprintf(w, `<div class="banner bad">No longer listed in TECHO5's catalog: %s. Removing it is suggested; it
+			fmt.Fprintf(w, `<div class="banner bad">No longer listed in Dcore's catalog: %s. Removing it is suggested; it
 			 is not removed by itself.</div>`, html.EscapeString(s.Withdrawn))
 		}
 		if s.RolledBack != "" {
@@ -317,7 +317,7 @@ func addonsInstalled(w http.ResponseWriter, token string, f *addons.Feature, ins
 }
 
 // addonWrites is how much a running add-on writes to the device's storage, a day (feature/addons,
-// writes.go), and when that is more than TECHO5 itself writes, that it wears the storage: the owner is
+// writes.go), and when that is more than Dcore itself writes, that it wears the storage: the owner is
 // the one who can choose another add-on, or ask its author, and nothing else would tell them.
 func addonWrites(w http.ResponseWriter, s addons.Status) {
 	n := "less than 1 MB"
@@ -325,7 +325,7 @@ func addonWrites(w http.ResponseWriter, s addons.Status) {
 		n = fmt.Sprintf("about %d MB", mb)
 	}
 	if s.WritesMuch {
-		fmt.Fprintf(w, `<p class="note bad">Writes %s a day to storage, more than TECHO5 itself writes; it wears the
+		fmt.Fprintf(w, `<p class="note bad">Writes %s a day to storage, more than Dcore itself writes; it wears the
 		 device's storage.</p>`, n)
 		return
 	}
@@ -359,7 +359,7 @@ func addonsAvailable(w http.ResponseWriter, token string, available []addons.Lis
 		}
 		if l.NeedsNewer {
 			// Nothing of the version was read but its number, so there is nothing of what it asks to show:
-			// only that a newer TECHO5 lists it in full.
+			// only that a newer Dcore lists it in full.
 			fmt.Fprintf(w, `<p class="note">Not on this device: %s. <a href="%s">Its page</a>.</p></div>`,
 				html.EscapeString(l.Why), html.EscapeString(page))
 			continue
@@ -370,7 +370,7 @@ func addonsAvailable(w http.ResponseWriter, token string, available []addons.Lis
 				needs = append(needs, map[string]string{"show": "Echo Show", "spot": "Echo Spot", "dot": "Echo Dot"}[fam]+" "+min)
 			}
 		}
-		fmt.Fprintf(w, `<p class="note" style="margin:.2rem 0">Needs TECHO5 %s or later. <a href="%s">Its page</a>.</p>`,
+		fmt.Fprintf(w, `<p class="note" style="margin:.2rem 0">Needs Dcore %s or later. <a href="%s">Its page</a>.</p>`,
 			html.EscapeString(strings.Join(needs, ", ")), html.EscapeString(page))
 		addonsAsk(w, v, l.Files, l.AsRoot)
 		if !l.Runs {
@@ -404,7 +404,7 @@ func addonsFound(w http.ResponseWriter, f *addons.Feature) {
 		}
 		fmt.Fprintf(w, `<li><code>%s</code> <span class="note">(%s)</span></li>`, html.EscapeString(x.Path), strings.Join(how, ", "))
 	}
-	fmt.Fprint(w, `</ul><p class="note">TECHO5 didn't install these, and can't update or remove them; they keep working as
+	fmt.Fprint(w, `</ul><p class="note">Dcore didn't install these, and can't update or remove them; they keep working as
 	 they did. It can see only the programs on the device's storage that rc.local starts, and those running from it now,
 	 and shows their names, not what they were started with.</p>`)
 	fmt.Fprint(w, `<div class="banner bad">`+addonWarning+`</div>`)

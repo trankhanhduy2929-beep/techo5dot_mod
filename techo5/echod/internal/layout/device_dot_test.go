@@ -45,10 +45,10 @@ func TestDotBoard(t *testing.T) {
 func TestBoardInfo(t *testing.T) {
 	cases := []struct{ board, wantBoard, model, name string }{
 		{boardRadar, "radar", "Echo 2nd gen (radar)", "Echo"},
-		{boardBiscuit, "biscuit", "Echo Dot 2 (biscuit)", "Echo Dot"},
-		{boardDonut, "donut", "Echo Dot 3 (donut)", "Echo Dot"},
+		{boardBiscuit, "biscuit", "Dcore Dot 2 (biscuit)", "Dcore Dot"},
+		{boardDonut, "donut", "Dcore Dot 3 (donut)", "Dcore Dot"},
 		{boardCupcake, "cupcake", "Echo Input (cupcake)", "Echo Input"},
-		{"", "biscuit", "Echo Dot 2 (biscuit)", "Echo Dot"},
+		{"", "biscuit", "Dcore Dot 2 (biscuit)", "Dcore Dot"},
 	}
 	for _, c := range cases {
 		b, m, n := boardInfo(c.board)

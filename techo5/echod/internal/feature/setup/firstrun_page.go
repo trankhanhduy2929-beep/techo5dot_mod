@@ -239,9 +239,9 @@ func firstRunForm(w http.ResponseWriter, token, problem string, showKey bool) {
 		case v == "":
 			fmt.Fprint(w, `<p>It is up to date.</p>`)
 		case firstrun.AutoInstall():
-			fmt.Fprintf(w, `<p>TECHO5 <strong>%s</strong> is ready. It installs tonight, after setup.</p>`, html.EscapeString(v))
+			fmt.Fprintf(w, `<p>Dcore <strong>%s</strong> is ready. It installs tonight, after setup.</p>`, html.EscapeString(v))
 		default:
-			fmt.Fprintf(w, `<p>TECHO5 <strong>%s</strong> is ready, to install from the System tab.</p>`, html.EscapeString(v))
+			fmt.Fprintf(w, `<p>Dcore <strong>%s</strong> is ready, to install from the System tab.</p>`, html.EscapeString(v))
 		}
 		checked := ""
 		if firstrun.AutoInstall() {

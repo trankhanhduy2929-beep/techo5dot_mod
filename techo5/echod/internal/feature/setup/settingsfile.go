@@ -248,7 +248,7 @@ var partNames = map[string]string{
 	"brain":           "The device's own assistant",
 	"calendar":        "Calendars",
 	"dashboard":       "The dashboard",
-	"deck":            "TECHO5 Deck",
+	"deck":            "Dcore Deck",
 	"doorbell":        "The doorbell",
 	"home":            "Home screen, weather, radio and photos",
 	"media":           "Music and radio",

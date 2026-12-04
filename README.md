@@ -1,10 +1,10 @@
-# TECHO5 Dot mod — Hướng dẫn tiếng Việt từ A đến Z
+# Dcore — Hướng dẫn tiếng Việt từ A đến Z
 
-Đây là README chính thức của bản firmware **TECHO5 Dot mod v1.0.86** trong repo
+Đây là README chính thức của bản firmware **Dcore v2.0.0** trong repo
 `https://github.com/trankhanhduy2929-beep/techo5dot_mod`.
 
 - Branch chính: **`main`**
-- Release hiện tại: **`dot-v1.0.86`**
+- Release hiện tại: **`dcore-v2.0.0`**
 - Source: `techo5/` (daemon Go) + `techo5-dot/` (installer, rootfs, kernel module, release tools)
 
 > Bản gốc: TECHO5 Dot của HuskerMinion (MIT). Bản này thêm:
@@ -47,7 +47,7 @@ Các tính năng chính:
 | Echo 2nd gen (2017) | `radar` | XC56PY | Cùng nền tảng Dot 2; rootfs/echod giống; Wi-Fi motion dùng được |
 | Echo Dot 3 (2018) | `donut` | D9N29T | Rootfs/echod KHÁC; bản `arm-dot` này **không** cài cho Donut |
 | Echo Input (2018) | `cupcake` | C1125P | Như Dot 3, không dùng bản này |
-| Echo Show/Spot | — | — | Dùng repo TECHO5 gốc, không dùng bản này |
+| Echo Show/Spot | — | — | Dùng repo Dcore gốc, không dùng bản này |
 
 **Fire OS khuyến nghị:** 6.5.7.4.1 (`NS65741`, build 8146). Bản mod này cũng đã cài được trên
 một máy Fire OS 6.5.7.5 (`NS6575`, build 8349) và chạy bình thường, nhưng đó không phải bản
@@ -195,12 +195,12 @@ python tools\install-dot.py
 Hoặc chỉ định rõ bản và tên:
 
 ```powershell
-python tools\install-dot.py --serial G090L91181330QUK --name "Echo Dot phòng khách" --release dot-v1.0.86
+python tools\install-dot.py --serial G090L91181330QUK --name "Echo Dot phòng khách" --release dcore-v2.0.0
 ```
 
 Các tùy chọn hữu ích:
 
-- `--release dot-v1.0.86` — chọn bản (mặc định `latest` = bản mới nhất).
+- `--release dcore-v2.0.0` — chọn bản (mặc định `latest` = bản mới nhất).
 - `--name "Tên"` — tên Home Assistant cho máy chưa có identity.
 - `--wifi "TEN_WIFI"` — nếu Fire OS chưa lưu Wi-Fi; sẽ hỏi mật khẩu.
 - `--wifi-passphrase-file <file>` — đọc mật khẩu Wi-Fi từ file (cho script).
@@ -213,7 +213,7 @@ Installer sẽ:
 2. Ghi boot image vào phân vùng **recovery**.
 3. Ghi root filesystem vào **slot a**.
 4. Giữ (hoặc tạo) identity Home Assistant: tên + key.
-5. Reboot vào TECHO5 Linux, chờ console USB báo healthy.
+5. Reboot vào Dcore Linux, chờ console USB báo healthy.
 6. In địa chỉ và (nếu có) key.
 
 > **Lưu ý về key in ra:** bản mod này **mặc định API không dùng key**. Installer vẫn in key
@@ -512,7 +512,7 @@ Sendspin, Snapcast, SIP call, Drop In, SSH, Tailscale/NetBird, light ring, EQ, v
   trang setup.
 - Update ghi vào slot còn trống, reboot thử; nếu không healthy sẽ **tự quay lại slot cũ**.
 - **Auto install**: tùy chọn trên trang setup; mặc định tắt. Có thể bật beta/stable.
-- Bản hiện tại `dot-v1.0.86`; các bản sau chỉ cần tạo release mới cùng repo; không cần cài USB.
+- Bản hiện tại `dcore-v2.0.0`; các bản sau chỉ cần tạo release mới cùng repo; không cần cài USB.
 - Update online không mang boot image/kernel; chỉ root filesystem. Nếu cần đổi boot image
   (kernel), dùng `tools/update-boot.py` (xem docs gốc).
 
@@ -533,7 +533,7 @@ Installer tạo `backups/<serial>/` gồm:
 - `D:\Projects\techo5-dot\backups\G090L91181330QUK`
 - `D:\Projects\techo5-dot\backups\G090LF1180171017`
 
-### Quay lại TWRP (khi TECHO5 đang chạy)
+### Quay lại TWRP (khi Dcore đang chạy)
 
 Bật SSH trong HA, rồi:
 
@@ -641,15 +641,15 @@ export GOOS=linux GOARCH=arm GOARM=7 CGO_ENABLED=0
 cd techo5/echod
 go build -tags dot -trimpath \
   -ldflags "-s -w \
-    -X 'github.com/HuskerMinion/techo5/echod/internal/layout.Version=v1.0.86' \
+    -X 'github.com/HuskerMinion/techo5/echod/internal/layout.Version=v2.0.0' \
     -X 'github.com/HuskerMinion/techo5/echod/internal/layout.GitCommit=mod' \
     -X 'github.com/HuskerMinion/techo5/echod/internal/layout.BuildDate=2026-12-01T00:00:00Z'" \
-  -o ../../echod-arm-dot ./cmd/echod
+  -o ../../dcore-arm-dot ./cmd/echod
 ```
 
 ### 17.3 Root filesystem
 
-Có thể dùng rootfs chính thức của TECHO5 Dot (cùng version) rồi thay:
+Có thể dùng rootfs chính thức của Dcore (cùng version) rồi thay:
 
 - `/usr/local/bin/echod` = echod vừa build
 - `/usr/local/lib/hassmic_rcpi.ko` = module Wi-Fi motion (nếu chưa có)
@@ -664,13 +664,13 @@ Từ `techo5/echod`:
 
 ```sh
 go run ./cmd/mkmanifest \
-  -version v1.0.86 \
-  -title "TECHO5 Dot v1.0.86 (mod)" \
+  -version v2.0.0 \
+  -title "Dcore v2.0.0 (mod)" \
   -notes "..." \
-  -release-url "https://github.com/trankhanhduy2929-beep/techo5dot_mod/releases/tag/dot-v1.0.86" \
-  -from "https://github.com/trankhanhduy2929-beep/techo5dot_mod/releases/download/dot-v1.0.86" \
-  -arm-dot echod-arm-dot \
-  -rootfs-arm-dot techo5-dot-rootfs-v1.0.86.tar.gz \
+  -release-url "https://github.com/trankhanhduy2929-beep/techo5dot_mod/releases/tag/dcore-v2.0.0" \
+  -from "https://github.com/trankhanhduy2929-beep/techo5dot_mod/releases/download/dcore-v2.0.0" \
+  -arm-dot dcore-arm-dot \
+  -rootfs-arm-dot dcore-rootfs-v2.0.0.tar.gz \
   -asset techo5-dot-kernel-bt.zImage-dtb \
   -asset techo5-dot-rescue-apks.tar \
   -out manifest.json \
@@ -681,11 +681,11 @@ Manifest sẽ có `manifest.json` + `manifest.json.sig`.
 
 ### 17.5 GitHub release
 
-Tạo release tag `dot-v1.0.86` và upload:
+Tạo release tag `dcore-v2.0.0` và upload:
 
 - `manifest.json`, `manifest.json.sig`
-- `techo5-dot-rootfs-v1.0.86.tar.gz`
-- `echod-arm-dot`
+- `dcore-rootfs-v2.0.0.tar.gz`
+- `dcore-arm-dot`
 - `techo5-dot-kernel-bt.zImage-dtb`
 - `techo5-dot-rescue-apks.tar`
 - `SHA256SUMS` (tùy chọn)
@@ -700,7 +700,7 @@ này). Sau đó HA update card sẽ thấy bản mới; máy A/B tự cài.
 
 ## 18. Giấy phép và ghi công
 
-- TECHO5/TECHO5 Dot: MIT, HuskerMinion.
+- Dcore/Dcore: MIT, HuskerMinion.
 - Daemon dựa trên EchoLocal (MIT, Yuri Gelfand).
 - Module Wi-Fi motion `hassmic_rcpi.c`: GPL-2.0 (từ dự án hassmic), source trong
   `techo5-dot/tools/linux/kmod/`.
@@ -724,7 +724,7 @@ cd techo5dot_mod\techo5-dot
 python tools\install-dot.py --dry-run
 
 # 4. Cài
-python tools\install-dot.py --release dot-v1.0.86
+python tools\install-dot.py --release dcore-v2.0.0
 
 # 5. HA → Add ESPHome → IP loa, port 6053, key trống
 # 6. Trang setup: http://<IP>:8181/setup (giữ Action 1s, bấm Action để vào)

@@ -15,7 +15,7 @@ import (
 	"github.com/HuskerMinion/techo5/echod/internal/lib/obsws"
 )
 
-// deckSection is TECHO5 Deck on the Screen tab: where OBS is, the grid, and every page's
+// deckSection is Dcore Deck on the Screen tab: where OBS is, the grid, and every page's
 // buttons, one form a page. The scene and input boxes suggest OBS's own names while it's connected,
 // so nobody has to type them exactly.
 func deckSection(w http.ResponseWriter, token string) {
@@ -268,7 +268,7 @@ func saveDeckPage(r *http.Request) string {
 // on the network for others, and pairing one by its key.
 func deckComputersPart(w http.ResponseWriter, token string, d config.Deck) {
 	fmt.Fprint(w, `<h3>Computers</h3><p class="note" style="margin-top:0">For buttons that press keys, type, open apps
-	 and websites or run scripts on a computer, run the TECHO5 Deck agent there (see the Deck guide).</p>`)
+	 and websites or run scripts on a computer, run the Dcore Deck agent there (see the Deck guide).</p>`)
 	states := deck.Get().Computers()
 	for _, c := range d.Computers {
 		st, ok := states[c.Name]

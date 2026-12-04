@@ -83,9 +83,9 @@ func head(w http.ResponseWriter) {
 	if p.Light() {
 		scheme, ok, bad = "light", "#3f7a1c", "#b3401e"
 	}
-	fmt.Fprintf(w, `<!doctype html><html lang="en"><meta charset="utf-8">
+	fmt.Fprintf(w, `<!doctype html><html lang="vi"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>TECHO5 setup</title>
+<title>Dcore</title>
 <style>
  :root{--bg:%s;--accent:%s;--text:%s;--dim:%s;--line:%s;--ok:%s;--bad:%s;color-scheme:%s;
   --field:color-mix(in srgb,var(--text) 6%%,var(--bg));--drawer:color-mix(in srgb,var(--text) 3%%,var(--bg));
@@ -196,6 +196,7 @@ func head(w http.ResponseWriter) {
  span.busy{margin-left:.6rem} button:disabled{opacity:.6;cursor:default}
  label.show{margin:.3rem 0 0} label.show[hidden]{display:none} p.secret{margin:.2rem 0 .6rem} p.secret label{margin:0}
 </style>`, c[0], c[1], c[2], c[3], c[4], ok, bad, scheme)
+	fmt.Fprint(w, dcoreHead())
 }
 
 // nav is the tabs, the one being shown marked, with its sections listed under it (toc).

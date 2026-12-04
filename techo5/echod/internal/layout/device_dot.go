@@ -40,7 +40,7 @@ const (
 	// LogTag is echod's logcat tag: `adb logcat -s echolocal`.
 	LogTag = "echolocal"
 
-	Manufacturer = "TECHO5"
+	Manufacturer = "Dcore"
 
 	// LogPath is where techo5-run sends the daemon's output. The Dot's boot script logs to the
 	// kernel ring rather than a file of its own, so BootLog is empty and a bundle reads dmesg for it.
@@ -101,13 +101,13 @@ func Cupcake() bool { return Board == boardCupcake }
 func boardInfo(board string) (string, string, string) {
 	switch board {
 	case boardRadar:
-		return boardRadar, "Echo 2nd gen (radar)", "Echo"
+		return boardRadar, "Dcore Echo 2 (radar)", "Dcore Echo"
 	case boardDonut:
-		return boardDonut, "Echo Dot 3 (donut)", "Echo Dot"
+		return boardDonut, "Dcore Dot 3 (donut)", "Dcore Dot"
 	case boardCupcake:
-		return boardCupcake, "Echo Input (cupcake)", "Echo Input"
+		return boardCupcake, "Dcore Input (cupcake)", "Dcore Input"
 	}
-	return boardBiscuit, "Echo Dot 2 (biscuit)", "Echo Dot"
+	return boardBiscuit, "Dcore Dot 2 (biscuit)", "Dcore Dot"
 }
 
 // detectBoard reads the product id, and on Fire OS falls back to its ro.product.device where idme
@@ -140,7 +140,7 @@ func boardDoubt(typeID string, readErr error, product string, android bool) stri
 		return "there is no " + deviceTypePath + " on this image, so the board cannot be told: running it as an " +
 			"Echo Dot 2 (biscuit), and an Echo 2nd gen (radar) will play nothing through its speaker"
 	}
-	return fmt.Sprintf("this Echo is not a board TECHO5 knows, running it as an Echo Dot 2 (biscuit): device_type_id %q, product %q",
+	return fmt.Sprintf("this Echo is not a board Dcore knows, running it as an Echo Dot 2 (biscuit): device_type_id %q, product %q",
 		cleanID(typeID), cleanID(product))
 }
 

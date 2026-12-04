@@ -46,5 +46,5 @@ func (u *Firmware) appSays(running, offered string) {
 		u.appOffered, latest = offered, offered
 	}
 	u.mu.Unlock()
-	u.entity.Set(esphome.UpdateState{CurrentVersion: layout.Version, LatestVersion: latest, Title: "TECHO5 Panel"})
+	u.entity.Set(esphome.UpdateState{CurrentVersion: layout.Version, LatestVersion: latest, Title: "Dcore Panel"})
 }
