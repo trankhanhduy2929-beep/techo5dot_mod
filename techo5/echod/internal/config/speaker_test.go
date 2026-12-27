@@ -6,7 +6,10 @@ import (
 	"testing"
 )
 
-func TestExistingSpeakerStateDefaultsToNormalGain(t *testing.T) {
+// Dcore starts an existing device with the louder defaults (the codec gain at its +6 dB top and
+// both speech/top-volume boosts on), while a gain or switch the user chose, including zero and off,
+// stays as saved.
+func TestExistingSpeakerStateUsesTheDcoreBoostUnlessChosen(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "state.json")
 	if err := os.WriteFile(p, []byte(`{"speaker":{"volume":20,"bass":3}}`), 0600); err != nil {
 		t.Fatal(err)
@@ -15,8 +18,18 @@ func TestExistingSpeakerStateDefaultsToNormalGain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c := st.Get().Speaker; c.GainDB != 0 || c.Volume != 20 || c.Bass != 3 {
-		t.Fatalf("existing speaker settings changed: %+v", c)
+	if c := st.Get().Speaker; c.GainDB != DefaultGainDB || !c.LouderSpeech || !c.LouderTop || c.Volume != 20 || c.Bass != 3 {
+		t.Fatalf("existing speaker settings: %+v", c)
+	}
+	if err := os.WriteFile(p, []byte(`{"speaker":{"volume":20,"gain_db":0,"louder_speech":false,"louder_top":false}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	st, err = Load(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := st.Get().Speaker; c.GainDB != 0 || c.LouderSpeech || c.LouderTop {
+		t.Fatalf("explicit quiet settings came back on: %+v", c)
 	}
 }
 

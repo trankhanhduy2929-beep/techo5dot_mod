@@ -15,6 +15,9 @@ type gemini struct {
 	heard *strings.Builder
 	// called is whether the current turn segment made function calls and is yielding for toolResponse.
 	called bool
+	// active is whether the session is inside an activity (activityStart sent and no activityEnd yet):
+	// after a turn ends, the next audio of a follow-up starts another one.
+	active bool
 }
 
 const (
@@ -83,19 +86,32 @@ func (g *gemini) setup(c Config) []any {
 	if len(decls) > 0 {
 		setup["tools"] = []any{map[string]any{"functionDeclarations": decls}}
 	}
+	g.active = true
 	return []any{
 		map[string]any{"setup": setup},
-		map[string]any{"realtimeInput": map[string]any{"activityStart": map[string]any{}}},
+		activityStart(),
 	}
 }
 
-func (g *gemini) audio(pcm16k []int16) any {
-	return map[string]any{"realtimeInput": map[string]any{
+func activityStart() map[string]any {
+	return map[string]any{"realtimeInput": map[string]any{"activityStart": map[string]any{}}}
+}
+
+func (g *gemini) audio(pcm16k []int16) []any {
+	var out []any
+	if !g.active {
+		// A follow-up shares the session: after activityEnd the next utterance opens a new activity.
+		g.active = true
+		out = append(out, activityStart())
+	}
+	out = append(out, map[string]any{"realtimeInput": map[string]any{
 		"audio": map[string]any{"data": pcmBase64(pcm16k), "mimeType": "audio/pcm;rate=16000"},
-	}}
+	}})
+	return out
 }
 
 func (g *gemini) endOfSpeech() []any {
+	g.active = false
 	return []any{map[string]any{"realtimeInput": map[string]any{"activityEnd": map[string]any{}}}}
 }
 

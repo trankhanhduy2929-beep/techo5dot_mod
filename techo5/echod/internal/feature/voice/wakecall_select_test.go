@@ -43,8 +43,8 @@ func TestWakeCallOptionsAreOffTheBookAndTheChoice(t *testing.T) {
 func TestWakeCallSelectsSitOnTheirAssistants(t *testing.T) {
 	config.Use(filepath.Join(t.TempDir(), "state.json"))
 	standIn(t)
-	v, sels := wakeCallSelectVoice(t)
-	if len(sels) != 2 || len(v.Entities()) != 2 {
+	_, sels := wakeCallSelectVoice(t)
+	if len(sels) != 2 {
 		t.Fatalf("%d selects, want one for each wake word", len(sels))
 	}
 	for n, sel := range sels {

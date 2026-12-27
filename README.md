@@ -1,10 +1,10 @@
 # Dcore — Hướng dẫn tiếng Việt từ A đến Z
 
-Đây là README chính thức của bản firmware **Dcore v2.0.1** trong repo
+Đây là README chính thức của bản firmware **Dcore v2.0.2** trong repo
 `https://github.com/trankhanhduy2929-beep/techo5dot_mod`.
 
 - Branch chính: **`main`**
-- Release hiện tại: **`dcore-v2.0.1`**
+- Release hiện tại: **`dcore-v2.0.2`**
 - Source: `techo5/` (daemon Go) + `techo5-dot/` (installer, rootfs, kernel module, release tools)
 
 > Bản gốc: TECHO5 Dot của HuskerMinion (MIT). Bản này thêm:
@@ -14,6 +14,9 @@
 > - **Phím tắt** nhấn 2/3 lần nút Action.
 > - **Đèn ring tự giảm khi phòng tối**.
 > - **Update online/OTA** từ chính repo này, ký bằng release key riêng.
+> - **Loa to hơn mặc định** (Dcore v2.0.2): Speaker gain +6 dB, Louder top volume và Louder speech bật sẵn.
+> - **Điền key và chọn giọng ngay trong Home Assistant**: trang con **Voice assistant** của thiết bị ESPHome.
+> - **Gemini Live + chọn giọng nói** và **nhiều API key** (tự xoay key) cho cả realtime voice.
 
 ---
 
@@ -34,7 +37,8 @@ Các tính năng chính:
 - **Phím tắt**: 2 lần nhấn = radio (mặc định), 3 lần nhấn = tùy chọn.
 - **Ring tự giảm khi tối**.
 - **STT/TTS/AI trực tiếp**: Wyoming, OpenAI, Groq, Google Cloud, ElevenLabs hoặc endpoint tùy chỉnh;
-  có thể chạy không cần HA Assist. Realtime voice với OpenAI/xAI/Gemini.
+  có thể chạy không cần HA Assist. Realtime voice với OpenAI/xAI/Google Gemini Live, chọn được giọng,
+  nhập nhiều key tự xoay khi hết quota; cấu hình được ngay trong Home Assistant.
 - **Cập nhật online** qua Home Assistant, A/B slot, tự rollback nếu không lên.
 
 ---
@@ -195,12 +199,12 @@ python tools\install-dot.py
 Hoặc chỉ định rõ bản và tên:
 
 ```powershell
-python tools\install-dot.py --serial G090L91181330QUK --name "Echo Dot phòng khách" --release dcore-v2.0.1
+python tools\install-dot.py --serial G090L91181330QUK --name "Echo Dot phòng khách" --release dcore-v2.0.2
 ```
 
 Các tùy chọn hữu ích:
 
-- `--release dcore-v2.0.1` — chọn bản (mặc định `latest` = bản mới nhất).
+- `--release dcore-v2.0.2` — chọn bản (mặc định `latest` = bản mới nhất).
 - `--name "Tên"` — tên Home Assistant cho máy chưa có identity.
 - `--wifi "TEN_WIFI"` — nếu Fire OS chưa lưu Wi-Fi; sẽ hỏi mật khẩu.
 - `--wifi-passphrase-file <file>` — đọc mật khẩu Wi-Fi từ file (cho script).
@@ -373,12 +377,54 @@ Vào **Voice → Voice assistant → Answered by** = `Speech and a chat model, d
 
 Vào **Voice → More → Realtime voice**:
 
-- Provider: **OpenAI**, **xAI (Grok)** hoặc **Google Gemini**.
-- Điền **Key**; Model/Voice để trống dùng mặc định.
+- Provider: **OpenAI**, **xAI (Grok)** hoặc **Google Gemini Live**.
+- **API keys (one per line)**: dán một hoặc **nhiều key**, mỗi dòng một key hoặc cách nhau bằng dấu
+  phẩy. Khi key trước hết quota/bị từ chối (401/402/403), bị giới hạn tốc độ (429) hoặc lỗi 5xx,
+  loa tự thử key kế tiếp. Đổi provider hoặc relay thì key cũ bị xóa để không gửi sang nơi khác —
+  hãy chọn lại provider/relay trước rồi mới dán key.
+- **Voice**: bấm vào ô sẽ thấy danh sách giọng của từng provider — Google Gemini Live có 30 giọng
+  (mặc định **Puck**, còn có Kore, Charon, Fenrir, Aoede, Leda, Orus, Zephyr, ...); OpenAI có marin
+  (mặc định), alloy, ash, ballad, coral, echo, sage, shimmer, verse, cedar; xAI có Ara (mặc định),
+  Eve, Leo, Rex, Sal. Có thể gõ tay tên giọng mới nếu provider thêm giọng sau này.
+- **Model**: để trống dùng mặc định (`gemini-2.5-flash-native-audio-latest` cho Gemini Live,
+  `gpt-realtime` cho OpenAI, `grok-voice` cho xAI) hoặc gõ tên model khác.
 - Tick wake word muốn dùng realtime voice → **Save**.
 - Loa gửi audio trực tiếp lên provider và nhận giọng nói về; mặc định giới hạn **30 phút/ngày**.
 - Muốn AI điều khiển Home Assistant: thêm **MCP Server** trong HA, tạo token user không admin rồi
   dán vào ô **Home Assistant token for its MCP server**.
+
+### Điền key và chọn giọng ngay trong Home Assistant (không cần mở web)
+
+Trong Home Assistant, mở thiết bị ESPHome của loa → trang con **Voice assistant** (HA hiển thị tên
+dạng `Echo Dot ... voice assistant`). Các thực thể ở đó dùng cùng thiết lập với trang setup:
+
+| Thực thể | Ý nghĩa |
+|---|---|
+| **Answered by** | `Home Assistant` hoặc `Direct` (STT → AI → TTS trực tiếp) |
+| **Speech-to-text provider / endpoint / model** | Chọn provider, endpoint, model; để trống endpoint/model là dùng mặc định |
+| **Speech-to-text API keys (comma-separated)** | Dán một hoặc nhiều key, cách nhau bằng dấu phẩy; trạng thái chỉ hiện `N keys saved`, không hiện key |
+| **Text-to-speech provider / endpoint / model / voice** | Chọn provider, endpoint, model, giọng đọc; tiếng Việt gợi ý `vi-VN-Standard-A`/`vi-VN-Neural2-A` cho Google |
+| **Text-to-speech API keys (comma-separated)** | Nhiều key, tự xoay khi hết quota/bị từ chối |
+| **Chat provider / endpoint / model** | OpenAI, Groq, Google Gemini hoặc endpoint OpenAI-compatible (Ollama/llama.cpp) |
+| **Chat API keys (comma-separated)** | Nhiều key cho AI, tự xoay |
+| **Realtime provider** | `Google Gemini Live`, `OpenAI`, `xAI (Grok)` hoặc `Off` |
+| **Realtime API keys (comma-separated)** | Nhiều key cho Gemini Live/OpenAI/xAI, tự xoay |
+| **Realtime voice** | Chọn giọng từ danh sách (Gemini Live: Puck, Kore, Charon, Fenrir...; có nhãn `Google Gemini · ...`) |
+| **Realtime model / Realtime relay** | Để trống dùng mặc định; relay chỉ nhận `wss://` |
+| **Realtime minutes a day** | Giới hạn phút realtime mỗi ngày |
+| **Home Assistant MCP token** | Token cho AI điều khiển HA (hiển thị `saved` khi đã lưu; xóa trắng để bỏ) |
+
+Trên trang con **Assistant 1 / Assistant 2** có switch **Realtime voice**: bật lên thì wake word đó
+sẽ được trả lời bằng realtime voice (Gemini Live/OpenAI/xAI) thay vì pipeline thường.
+
+Lưu ý khi điền trên HA:
+
+- Ô key chỉ hiện số lượng (`2 keys saved`), **không hiện lại key**; nhập danh sách mới sẽ **thay toàn
+  bộ** key cũ. Muốn xóa hết thì để trống ô rồi Set.
+- Đổi provider hoặc endpoint sẽ tự xóa key cũ của dịch vụ đó (bảo mật); hãy chọn provider/endpoint
+  trước rồi dán key sau.
+- Trang setup web vẫn dùng được bình thường và đồng bộ cùng cấu hình; ô key trên web cho nhập mỗi
+  dòng một key.
 
 ---
 
@@ -390,7 +436,7 @@ Vào **Voice → More → Realtime voice**:
   **Network**, **Privacy**, **System**.
 - Mục hay dùng:
   - **Voice → Voice assistant**: chọn HA Assist hoặc STT/TTS/AI trực tiếp.
-  - **Voice → More → Realtime voice**: OpenAI/xAI/Gemini speech-to-speech.
+  - **Voice → More → Realtime voice**: OpenAI/xAI/Google Gemini Live, nhiều key, danh sách giọng.
   - **Network → Wi-Fi**: đổi/quét Wi-Fi.
   - **Network → Home Assistant API**: bật/tắt/đổi key.
   - **System → Action button**: phím tắt 2/3 lần.
@@ -501,6 +547,24 @@ Cấu hình: **System → Wi-Fi motion**.
 Media player, Assist, timer/alarm, radio, nhạc, Bluetooth, AirPlay, Spotify Connect, DLNA,
 Sendspin, Snapcast, SIP call, Drop In, SSH, Tailscale/NetBird, light ring, EQ, volumes riêng.
 
+### 13.5 Loa to hơn mặc định (fix lỗi loa nhỏ)
+
+Từ **Dcore v2.0.2**, cấu hình mặc định đã bật sẵn:
+
+- **Speaker gain = +6 dB** (mức tối đa của driver gain trên Dot 2; trước đây mặc định 0 dB).
+- **Louder top volume** = bật (các bước âm lượng trên 16 to hơn tới +8 dB).
+- **Louder speech** = bật (nén giọng nói/trả lời để phần nhỏ của từ nghe rõ hơn).
+
+Nếu máy đang có file cấu hình cũ chưa có các mục này, OTA tự áp dụng mặc định mới; nếu bạn đã chủ
+động chọn 0 dB hoặc tắt các switch đó thì giữ nguyên lựa chọn của bạn.
+
+Chỉnh lại trong HA (thực thể thuộc trang **playback**) hoặc **Sound** trên trang setup:
+
+- **Speaker gain** — giảm về 0 dB nếu tiếng bị rè ở âm lượng cao/bass mạnh.
+- **Louder top volume** — tắt nếu không cần to ở các bước trên 16.
+- **Louder speech** — tắt nếu không thích giọng nén, hoặc bật để lời nói rõ/to hơn.
+- **Volume** / **Voice volume** — âm lượng tổng và mức riêng cho trả lời/thông báo.
+
 ---
 
 ## 14. Update online / OTA
@@ -512,7 +576,7 @@ Sendspin, Snapcast, SIP call, Drop In, SSH, Tailscale/NetBird, light ring, EQ, v
   trang setup.
 - Update ghi vào slot còn trống, reboot thử; nếu không healthy sẽ **tự quay lại slot cũ**.
 - **Auto install**: tùy chọn trên trang setup; mặc định tắt. Có thể bật beta/stable.
-- Bản hiện tại `dcore-v2.0.1`; các bản sau chỉ cần tạo release mới cùng repo; không cần cài USB.
+- Bản hiện tại `dcore-v2.0.2`; các bản sau chỉ cần tạo release mới cùng repo; không cần cài USB.
 - Update online không mang boot image/kernel; chỉ root filesystem. Nếu cần đổi boot image
   (kernel), dùng `tools/update-boot.py` (xem docs gốc).
 
@@ -613,6 +677,14 @@ Xem log/boot crumbs: `tools/linux/readmisc.sh` chạy trên máy qua adb (TWRP/F
 - Sau khi đổi, IP đổi; dùng mDNS hoặc HA cập nhật.
 - Nếu router tách 2.4/5 GHz, chọn đúng băng tần mà Dot bắt được.
 
+### Loa nghe nhỏ / rè
+
+- Bản v2.0.2 bật sẵn Speaker gain +6 dB, Louder top volume và Louder speech. Nếu vẫn nhỏ: kiểm tra
+  **Volume** (0–30) và **Night volume** trong quiet hours; bật/tắt **Louder speech**; tăng **Volume**
+  hoặc chọn **Voice volume** dương trên trang Sound/HA.
+- Nếu rè ở âm lượng cao: giảm **Speaker gain** xuống 3–4 dB hoặc tắt **Louder top volume**; giảm
+  **Bass**/**Treble** nếu đang tăng.
+
 ### Update online
 
 - Kiểm tra trang setup → Updates → channel stable; HA update card.
@@ -641,7 +713,7 @@ export GOOS=linux GOARCH=arm GOARM=7 CGO_ENABLED=0
 cd techo5/echod
 go build -tags dot -trimpath \
   -ldflags "-s -w \
-    -X 'github.com/HuskerMinion/techo5/echod/internal/layout.Version=v2.0.1' \
+    -X 'github.com/HuskerMinion/techo5/echod/internal/layout.Version=v2.0.2' \
     -X 'github.com/HuskerMinion/techo5/echod/internal/layout.GitCommit=mod' \
     -X 'github.com/HuskerMinion/techo5/echod/internal/layout.BuildDate=2026-12-01T00:00:00Z'" \
   -o ../../dcore-arm-dot ./cmd/echod
@@ -664,13 +736,13 @@ Từ `techo5/echod`:
 
 ```sh
 go run ./cmd/mkmanifest \
-  -version v2.0.1 \
-  -title "Dcore v2.0.1 (mod)" \
+  -version v2.0.2 \
+  -title "Dcore v2.0.2 (mod)" \
   -notes "..." \
-  -release-url "https://github.com/trankhanhduy2929-beep/techo5dot_mod/releases/tag/dcore-v2.0.1" \
-  -from "https://github.com/trankhanhduy2929-beep/techo5dot_mod/releases/download/dcore-v2.0.1" \
+  -release-url "https://github.com/trankhanhduy2929-beep/techo5dot_mod/releases/tag/dcore-v2.0.2" \
+  -from "https://github.com/trankhanhduy2929-beep/techo5dot_mod/releases/download/dcore-v2.0.2" \
   -arm-dot dcore-arm-dot \
-  -rootfs-arm-dot dcore-rootfs-v2.0.1.tar.gz \
+  -rootfs-arm-dot dcore-rootfs-v2.0.2.tar.gz \
   -asset techo5-dot-kernel-bt.zImage-dtb \
   -asset techo5-dot-rescue-apks.tar \
   -out manifest.json \
@@ -681,10 +753,10 @@ Manifest sẽ có `manifest.json` + `manifest.json.sig`.
 
 ### 17.5 GitHub release
 
-Tạo release tag `dcore-v2.0.1` và upload:
+Tạo release tag `dcore-v2.0.2` và upload:
 
 - `manifest.json`, `manifest.json.sig`
-- `dcore-rootfs-v2.0.1.tar.gz`
+- `dcore-rootfs-v2.0.2.tar.gz`
 - `dcore-arm-dot`
 - `techo5-dot-kernel-bt.zImage-dtb`
 - `techo5-dot-rescue-apks.tar`
@@ -724,7 +796,7 @@ cd techo5dot_mod\techo5-dot
 python tools\install-dot.py --dry-run
 
 # 4. Cài
-python tools\install-dot.py --release dcore-v2.0.1
+python tools\install-dot.py --release dcore-v2.0.2
 
 # 5. HA → Add ESPHome → IP loa, port 6053, key trống
 # 6. Trang setup: http://<IP>:8181/setup (giữ Action 1s, bấm Action để vào)

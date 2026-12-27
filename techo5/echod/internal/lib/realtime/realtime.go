@@ -43,6 +43,9 @@ type Function struct {
 type Config struct {
 	Provider string
 	Key      string
+	// Keys are several keys of the same provider, tried in order when an answer says the one before
+	// was refused, out of quota or rate limited. Key is kept for one key and older callers.
+	Keys []string
 	// Endpoint, when set, is used in place of the provider's own address: a relay on the home network
 	// that holds the key, say. The key is sent only to the provider's own address, or to an endpoint
 	// given with one.
@@ -83,7 +86,7 @@ type Event struct {
 type codec interface {
 	address(c Config) (string, http.Header, error)
 	setup(c Config) []any
-	audio(pcm16k []int16) any
+	audio(pcm16k []int16) []any
 	endOfSpeech() []any
 	toolResult(callID, name, output string) []any
 	// goOn is what has the model go on once every call's result is in; nothing where it goes on by itself.
@@ -121,15 +124,89 @@ const (
 // ErrNoKey is a provider asked for with no key and no endpoint of its own.
 var ErrNoKey = errors.New("realtime: no key")
 
-// Dial opens a session and sends its setup.
+// Dial opens a session and sends its setup. With several keys, each is tried in turn when the
+// provider refuses the one before, reports it out of quota or rate limited, or a temporary failure.
 func Dial(ctx context.Context, c Config) (*Session, error) {
-	cd, err := codecFor(c.Provider)
-	if err != nil {
-		return nil, err
+	var last error
+	for _, key := range keyChoices(c) {
+		cc := c
+		cc.Key, cc.Keys = key, nil
+		cd, err := codecFor(c.Provider)
+		if err != nil {
+			return nil, err
+		}
+		s, status, err := dialOne(ctx, cd, cc)
+		if err == nil {
+			return s, nil
+		}
+		last = err
+		if !retryableFailure(status, err) {
+			return nil, err
+		}
 	}
+	if last == nil {
+		last = ErrNoKey
+	}
+	return nil, last
+}
+
+// keyChoices is the keys a session may try: Keys when given, else Key split as a list, and one empty
+// key when none is set (an endpoint of the user's own may need none).
+func keyChoices(c Config) []string {
+	raw := c.Keys
+	if len(raw) == 0 {
+		raw = []string{c.Key}
+	}
+	var out []string
+	seen := map[string]bool{}
+	for _, s := range raw {
+		for _, part := range strings.FieldsFunc(s, func(r rune) bool {
+			return r == '\n' || r == '\r' || r == ',' || r == ';'
+		}) {
+			part = strings.TrimSpace(part)
+			if part != "" && !seen[part] {
+				seen[part] = true
+				out = append(out, part)
+			}
+		}
+	}
+	if len(out) == 0 {
+		out = append(out, "")
+	}
+	return out
+}
+
+// retryableFailure is whether another key of the same provider may work: a refused or rate-limited
+// WebSocket handshake, or a setup error that names a key, quota or permission.
+func retryableFailure(status int, err error) bool {
+	if status != 0 {
+		switch status {
+		case http.StatusUnauthorized, http.StatusPaymentRequired, http.StatusForbidden,
+			http.StatusRequestTimeout, http.StatusTooManyRequests,
+			http.StatusInternalServerError, http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
+			return true
+		}
+		return false
+	}
+	if err == nil {
+		return false
+	}
+	e := strings.ToLower(err.Error())
+	for _, w := range []string{"401", "402", "403", "429", "quota", "rate limit", "resource_exhausted",
+		"invalid api key", "api key not valid", "permission denied", "unauthenticated", "billing", "credit"} {
+		if strings.Contains(e, w) {
+			return true
+		}
+	}
+	return false
+}
+
+// dialOne opens one session with the codec and key in c. status is the handshake's HTTP status when
+// the provider refused it, zero otherwise.
+func dialOne(ctx context.Context, cd codec, c Config) (*Session, int, error) {
 	addr, header, err := cd.address(c)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	d := websocket.Dialer{HandshakeTimeout: dialWithin, Proxy: nil}
 	ctx, cancel := context.WithTimeout(ctx, dialWithin)
@@ -137,16 +214,16 @@ func Dial(ctx context.Context, c Config) (*Session, error) {
 	conn, resp, err := d.DialContext(ctx, addr, header)
 	if err != nil {
 		if resp != nil {
-			return nil, fmt.Errorf("realtime: %s answered %s", c.Provider, resp.Status)
+			return nil, resp.StatusCode, fmt.Errorf("realtime: %s answered %s", c.Provider, resp.Status)
 		}
-		return nil, fmt.Errorf("realtime: %s: %w", c.Provider, scrub(err, c.Key))
+		return nil, 0, fmt.Errorf("realtime: %s: %w", c.Provider, scrub(err, c.Key))
 	}
 	conn.SetReadLimit(maxMessage)
 	s := &Session{conn: conn, codec: cd, events: make(chan Event, eventsKept), closed: make(chan struct{})}
 	setup := cd.setup(c)
 	if err := s.write(setup[0]); err != nil {
 		_ = conn.Close()
-		return nil, err
+		return nil, 0, err
 	}
 	// A provider that says when it is set up is waited for before anything else is sent.
 	if !cd.readyFirst() {
@@ -155,7 +232,7 @@ func Dial(ctx context.Context, c Config) (*Session, error) {
 			_, msg, err := conn.ReadMessage()
 			if err != nil {
 				_ = conn.Close()
-				return nil, fmt.Errorf("realtime: %s did not finish setting up: %w", c.Provider, scrub(err, c.Key))
+				return nil, 0, fmt.Errorf("realtime: %s did not finish setting up: %w", c.Provider, scrub(err, c.Key))
 			}
 			if cd.ready(msg) {
 				break
@@ -165,7 +242,7 @@ func Dial(ctx context.Context, c Config) (*Session, error) {
 			for _, ev := range e {
 				if ev.Kind == Failed {
 					_ = conn.Close()
-					return nil, ev.Err
+					return nil, 0, ev.Err
 				}
 			}
 		}
@@ -174,11 +251,11 @@ func Dial(ctx context.Context, c Config) (*Session, error) {
 	for _, m := range setup[1:] {
 		if err := s.write(m); err != nil {
 			_ = conn.Close()
-			return nil, err
+			return nil, 0, err
 		}
 	}
 	go s.readLoop()
-	return s, nil
+	return s, 0, nil
 }
 
 func codecFor(provider string) (codec, error) {
@@ -214,7 +291,14 @@ var Insecure = false
 func (s *Session) Events() <-chan Event { return s.events }
 
 // Audio sends a piece of the microphone, 16 kHz.
-func (s *Session) Audio(pcm16k []int16) error { return s.write(s.codec.audio(pcm16k)) }
+func (s *Session) Audio(pcm16k []int16) error {
+	for _, m := range s.codec.audio(pcm16k) {
+		if err := s.write(m); err != nil {
+			return err
+		}
+	}
+	return nil
+}
 
 // EndOfSpeech says the person has finished, and asks for the answer.
 func (s *Session) EndOfSpeech() error {

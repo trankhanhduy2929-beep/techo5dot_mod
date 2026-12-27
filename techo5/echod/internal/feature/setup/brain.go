@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/HuskerMinion/techo5/echod/internal/config"
+	"github.com/HuskerMinion/techo5/echod/internal/feature/voice"
 	"github.com/HuskerMinion/techo5/echod/internal/feature/wakeword"
 )
 
@@ -101,7 +102,8 @@ func brainSection(w http.ResponseWriter, token string) {
 	 <input id="ttsmodel" name="ttsmodel" value="%s" placeholder="%s" autocomplete="off">
 	 <p class="note">Để trống: OpenAI tts-1, Groq playai-tts, ElevenLabs eleven_multilingual_v2.</p>
 	 <label for="voice">Voice (empty = auto)</label>
-	 <input id="voice" name="voice" value="%s" placeholder="%s" autocomplete="off">
+	 <input id="voice" name="voice" value="%s" placeholder="%s" list="tvoices" autocomplete="off">%s
+	 <p class="note">Choose a voice from the list, or type the provider's own name.</p>
 	 <p class="note">Empty chooses the service's own: OpenAI alloy, ElevenLabs Rachel, Piper and Google
 	  their server/default. Dán nhiều key vào ô trên, mỗi dòng một key; loa tự thử key kế tiếp khi key
 	  trước hết hạn mức, bị từ chối hoặc bị giới hạn tốc độ.</p>
@@ -144,6 +146,7 @@ func brainSection(w http.ResponseWriter, token string) {
 		html.EscapeString(b.TTS), html.EscapeString(brainPlaceholder(b.TTSProviderName(), "tts")),
 		html.EscapeString(b.TTSModel), html.EscapeString(brainModelPlaceholder(b.TTSProviderName(), "tts")),
 		html.EscapeString(b.Voice), html.EscapeString(brainVoicePlaceholder(b.TTSProviderName())),
+		brainVoiceList(b.TTSProviderName()),
 		secretListField("ttskey", "API keys (one per line)", "ttskey", b.TTSKey != "", "nottskey"),
 		brainProviderOptions(b.LLMProviderName(), config.LLMProviders),
 		html.EscapeString(b.LLM), html.EscapeString(brainPlaceholder(b.LLMProviderName(), "llm")),
@@ -249,6 +252,31 @@ func brainVoicePlaceholder(provider string) string {
 		return "voice id (empty = Rachel)"
 	}
 	return "alloy"
+}
+
+// brainVoiceNames are the voices suggested for a cloud provider's text-to-speech field. The field
+// still takes any voice name or id the provider has; Wyoming's installed voices and ElevenLabs'
+// voice ids are the user's own.
+func brainVoiceNames(provider string) []string {
+	switch provider {
+	case "openai":
+		return []string{"alloy", "ash", "ballad", "coral", "echo", "fable", "nova", "onyx", "sage", "shimmer", "verse"}
+	case "google":
+		return []string{"vi-VN-Standard-A", "vi-VN-Standard-B", "vi-VN-Standard-C", "vi-VN-Standard-D",
+			"vi-VN-Neural2-A", "vi-VN-Neural2-D", "en-US-Neural2-F", "en-US-Neural2-M"}
+	}
+	return nil
+}
+
+// brainVoiceList is the suggestion list for the text-to-speech voice field.
+func brainVoiceList(provider string) string {
+	var b strings.Builder
+	b.WriteString(`<datalist id="tvoices">`)
+	for _, v := range brainVoiceNames(provider) {
+		fmt.Fprintf(&b, `<option value="%s"></option>`, html.EscapeString(v))
+	}
+	b.WriteString(`</datalist>`)
+	return b.String()
 }
 
 // brainSummary is the line on the shut card: what answers, the model when it is answered directly and
@@ -392,6 +420,7 @@ func saveBrain(r *http.Request) string {
 			}
 		}
 	}
+	voice.RefreshSettings()
 	slog.Info("setup page: the voice assistant was set", "mode", b.Mode,
 		"stt", b.STTProviderName(), "tts", b.TTSProviderName(), "llm", b.LLMProviderName())
 	return ""

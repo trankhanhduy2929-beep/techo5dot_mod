@@ -152,3 +152,30 @@ func TestARestoreFromBeforeRealtimeKeepsIt(t *testing.T) {
 		t.Fatalf("slot %v, re-enter %v", r.Config.Wake.Words[0].Realtime, r.Reenter)
 	}
 }
+
+// Several realtime keys are stored one a line and ready the provider; the voice presets round-trip
+// through the labels a select shows.
+func TestRealtimeKeysAndVoiceLabels(t *testing.T) {
+	r := Realtime{Provider: "gemini", Key: "g-one, g-two\ng-three"}
+	if !r.Ready() || len(r.RealtimeKeys()) != 3 {
+		t.Fatalf("keys %v ready %v", r.RealtimeKeys(), r.Ready())
+	}
+	if RealtimeVoiceFromLabel(RealtimeVoiceLabel("Puck")) != "Puck" ||
+		RealtimeVoiceFromLabel(RealtimeVoiceLabel("")) != "" ||
+		RealtimeVoiceFromLabel("MyVoice") != "MyVoice" {
+		t.Error("voice label did not round-trip")
+	}
+	opts := RealtimeVoices("MyVoice")
+	if opts[0] != RealtimeVoiceDefaultLabel || opts[len(opts)-1] != "MyVoice" {
+		t.Errorf("options %v", opts)
+	}
+	found := false
+	for _, v := range opts {
+		if v == "Google Gemini · Kore" {
+			found = true
+		}
+	}
+	if !found {
+		t.Error("Gemini voices missing")
+	}
+}

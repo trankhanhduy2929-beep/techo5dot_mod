@@ -446,3 +446,94 @@ func TestTranscriptionModelIsOpenAIsOnly(t *testing.T) {
 		}
 	}
 }
+
+// Several keys are tried in order: a refused handshake moves to the next one, and the working key
+// opens the session.
+func TestRealtimeSeveralKeys(t *testing.T) {
+	answer := pcmBase64([]int16{1, 2})
+	attempts := 0
+	up := websocket.Upgrader{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		attempts++
+		if attempts == 1 {
+			http.Error(w, "quota", http.StatusTooManyRequests)
+			return
+		}
+		c, err := up.Upgrade(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer c.Close()
+		for {
+			_, msg, err := c.ReadMessage()
+			if err != nil {
+				return
+			}
+			var m map[string]any
+			_ = json.Unmarshal(msg, &m)
+			if _, ok := m["setup"]; ok {
+				_ = c.WriteMessage(websocket.TextMessage, []byte(`{"setupComplete":{}}`))
+			}
+			if _, ok := m["realtimeInput"]; ok {
+				_ = c.WriteMessage(websocket.TextMessage, []byte(`{"serverContent":{"modelTurn":{"parts":[{"inlineData":{"mimeType":"audio/pcm;rate=24000","data":"`+answer+`"}}]},"turnComplete":true}}`))
+			}
+		}
+	}))
+	defer srv.Close()
+	addr := "ws" + strings.TrimPrefix(srv.URL, "http")
+	s, err := Dial(context.Background(), Config{Provider: Gemini, Keys: []string{"bad", "good"}, Endpoint: addr, Voice: "Kore"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	_ = s.Audio(make([]int16, 160))
+	_ = s.EndOfSpeech()
+	evs := collect(t, s, Done)
+	if kinds(evs) != "audio,done" || len(evs[0].PCM) != 2 {
+		t.Fatalf("%+v", evs)
+	}
+	if attempts != 2 {
+		t.Errorf("connections tried: %d, want 2", attempts)
+	}
+	if got := strings.Join(keyChoices(Config{Keys: []string{"one,two", "two;three"}}), ","); got != "one,two,three" {
+		t.Errorf("keys: %q", got)
+	}
+}
+
+// A Gemini follow-up in the same session opens a new activity after the previous activityEnd.
+func TestGeminiFollowUpStartsActivity(t *testing.T) {
+	f := &fakeServer{script: func(m map[string]any) []string {
+		if _, ok := m["setup"]; ok {
+			return []string{`{"setupComplete":{}}`}
+		}
+		if _, ok := m["realtimeInput"]; ok {
+			if ri := m["realtimeInput"].(map[string]any); ri["activityEnd"] != nil {
+				return []string{`{"serverContent":{"turnComplete":true}}`}
+			}
+		}
+		return nil
+	}}
+	addr := f.start(t)
+	s, err := Dial(context.Background(), Config{Provider: Gemini, Key: "g", Endpoint: addr})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	_ = s.Audio([]int16{1, 2})
+	_ = s.EndOfSpeech()
+	_ = collect(t, s, Done)
+	before := len(f.sent())
+	_ = s.Audio([]int16{3, 4})
+	_ = s.EndOfSpeech()
+	_ = collect(t, s, Done)
+	got := f.sent()[before:]
+	if len(got) < 3 {
+		t.Fatalf("follow-up sent %v", got)
+	}
+	if ri, ok := got[0]["realtimeInput"].(map[string]any); !ok || ri["activityStart"] == nil {
+		t.Errorf("follow-up did not open an activity: %s", fmtJSON(got[0]))
+	}
+	if ri, ok := got[1]["realtimeInput"].(map[string]any); !ok || ri["audio"] == nil {
+		t.Errorf("follow-up audio missing: %s", fmtJSON(got[1]))
+	}
+}

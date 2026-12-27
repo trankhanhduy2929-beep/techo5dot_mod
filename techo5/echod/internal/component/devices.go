@@ -38,6 +38,11 @@ const (
 // AssistantDevice is the sub-device holding one slot's settings.
 func AssistantDevice(slot int) uint32 { return DeviceAssistant + uint32(slot) }
 
+// DeviceVoice is the voice assistant's settings: providers, models, voices, API keys and realtime
+// voice (feature/voice). Numbered apart from the assistant slots and Tessera so adding it moved none of
+// theirs.
+const DeviceVoice uint32 = 32
+
 // DeviceTessera is the screen the Tessera add-on sees (feature/tessera), there only while that is turned
 // on. It is numbered apart from the list above, well past the assistant slots, so adding it moved none of
 // theirs, and a slot added later does not move it.

@@ -8,7 +8,9 @@ import "time"
 // page; Home Assistant has no switch for it.
 type Realtime struct {
 	Provider string `json:"provider,omitempty"` // openai, xai or gemini
-	Key      string `json:"key,omitempty"`
+	// Key holds the provider's API key, or several keys one a line (KeyList): when one says the
+	// key ran out of credit, was refused or is rate limited, the next is tried.
+	Key string `json:"key,omitempty"`
 	// Endpoint is a relay on the home network to use in place of the provider's own address, which can
 	// hold the key itself.
 	Endpoint string `json:"endpoint,omitempty"`
@@ -35,13 +37,131 @@ const (
 // Providers that realtime voice speaks.
 var RealtimeProviders = []string{"openai", "xai", "gemini"}
 
+// RealtimeVoicePreset is one speaking voice a provider offers. The first voice of each provider is
+// the one the device uses when none is chosen.
+type RealtimeVoicePreset struct {
+	Provider, Voice, Label string
+}
+
+// realtimeVoicePresets are the voices shown in the setup page's list, Home Assistant's select and the
+// voice picker: the defaults the codecs name, then each provider's prebuilt voices (Gemini Live's
+// thirty, OpenAI Realtime's ten, xAI's five). A provider may add voices later; the setup page's field
+// also accepts a name typed by hand.
+var realtimeVoicePresets = []RealtimeVoicePreset{
+	{Provider: "openai", Voice: "marin", Label: "OpenAI · marin (default)"},
+	{Provider: "openai", Voice: "alloy", Label: "OpenAI · alloy"},
+	{Provider: "openai", Voice: "ash", Label: "OpenAI · ash"},
+	{Provider: "openai", Voice: "ballad", Label: "OpenAI · ballad"},
+	{Provider: "openai", Voice: "cedar", Label: "OpenAI · cedar"},
+	{Provider: "openai", Voice: "coral", Label: "OpenAI · coral"},
+	{Provider: "openai", Voice: "echo", Label: "OpenAI · echo"},
+	{Provider: "openai", Voice: "sage", Label: "OpenAI · sage"},
+	{Provider: "openai", Voice: "shimmer", Label: "OpenAI · shimmer"},
+	{Provider: "openai", Voice: "verse", Label: "OpenAI · verse"},
+	{Provider: "xai", Voice: "Ara", Label: "xAI · Ara (default)"},
+	{Provider: "xai", Voice: "Eve", Label: "xAI · Eve"},
+	{Provider: "xai", Voice: "Leo", Label: "xAI · Leo"},
+	{Provider: "xai", Voice: "Rex", Label: "xAI · Rex"},
+	{Provider: "xai", Voice: "Sal", Label: "xAI · Sal"},
+	{Provider: "gemini", Voice: "Puck", Label: "Google Gemini · Puck (default)"},
+	{Provider: "gemini", Voice: "Zephyr", Label: "Google Gemini · Zephyr"},
+	{Provider: "gemini", Voice: "Charon", Label: "Google Gemini · Charon"},
+	{Provider: "gemini", Voice: "Kore", Label: "Google Gemini · Kore"},
+	{Provider: "gemini", Voice: "Fenrir", Label: "Google Gemini · Fenrir"},
+	{Provider: "gemini", Voice: "Leda", Label: "Google Gemini · Leda"},
+	{Provider: "gemini", Voice: "Orus", Label: "Google Gemini · Orus"},
+	{Provider: "gemini", Voice: "Aoede", Label: "Google Gemini · Aoede"},
+	{Provider: "gemini", Voice: "Callirrhoe", Label: "Google Gemini · Callirrhoe"},
+	{Provider: "gemini", Voice: "Autonoe", Label: "Google Gemini · Autonoe"},
+	{Provider: "gemini", Voice: "Enceladus", Label: "Google Gemini · Enceladus"},
+	{Provider: "gemini", Voice: "Iapetus", Label: "Google Gemini · Iapetus"},
+	{Provider: "gemini", Voice: "Umbriel", Label: "Google Gemini · Umbriel"},
+	{Provider: "gemini", Voice: "Algieba", Label: "Google Gemini · Algieba"},
+	{Provider: "gemini", Voice: "Despina", Label: "Google Gemini · Despina"},
+	{Provider: "gemini", Voice: "Erinome", Label: "Google Gemini · Erinome"},
+	{Provider: "gemini", Voice: "Algenib", Label: "Google Gemini · Algenib"},
+	{Provider: "gemini", Voice: "Rasalgethi", Label: "Google Gemini · Rasalgethi"},
+	{Provider: "gemini", Voice: "Laomedeia", Label: "Google Gemini · Laomedeia"},
+	{Provider: "gemini", Voice: "Achernar", Label: "Google Gemini · Achernar"},
+	{Provider: "gemini", Voice: "Alnilam", Label: "Google Gemini · Alnilam"},
+	{Provider: "gemini", Voice: "Schedar", Label: "Google Gemini · Schedar"},
+	{Provider: "gemini", Voice: "Gacrux", Label: "Google Gemini · Gacrux"},
+	{Provider: "gemini", Voice: "Pulcherrima", Label: "Google Gemini · Pulcherrima"},
+	{Provider: "gemini", Voice: "Achird", Label: "Google Gemini · Achird"},
+	{Provider: "gemini", Voice: "Zubenelgenubi", Label: "Google Gemini · Zubenelgenubi"},
+	{Provider: "gemini", Voice: "Vindemiatrix", Label: "Google Gemini · Vindemiatrix"},
+	{Provider: "gemini", Voice: "Sadachbia", Label: "Google Gemini · Sadachbia"},
+	{Provider: "gemini", Voice: "Sadaltager", Label: "Google Gemini · Sadaltager"},
+	{Provider: "gemini", Voice: "Sulafat", Label: "Google Gemini · Sulafat"},
+}
+
+// RealtimeVoiceDefaultLabel is the select's option for using the provider's own default voice.
+const RealtimeVoiceDefaultLabel = "Provider default"
+
+// RealtimeVoicePresets returns the preset voices in display order.
+func RealtimeVoicePresets() []RealtimeVoicePreset {
+	return append([]RealtimeVoicePreset(nil), realtimeVoicePresets...)
+}
+
+// RealtimeVoices returns the select's options: the default, then every preset voice, and extra (the
+// saved voice) as a label of its own when it is not one of them, so a custom voice stays shown.
+func RealtimeVoices(extra string) []string {
+	out := []string{RealtimeVoiceDefaultLabel}
+	for _, p := range realtimeVoicePresets {
+		out = append(out, p.Label)
+	}
+	if extra != "" && !contains(out, RealtimeVoiceLabel(extra)) {
+		out = append(out, RealtimeVoiceLabel(extra))
+	}
+	return out
+}
+
+func contains(list []string, v string) bool {
+	for _, s := range list {
+		if s == v {
+			return true
+		}
+	}
+	return false
+}
+
+// RealtimeVoiceLabel is what a saved voice is called in a select: the preset's label, the raw name for
+// a custom one, or the default label when none is chosen.
+func RealtimeVoiceLabel(voice string) string {
+	if voice == "" {
+		return RealtimeVoiceDefaultLabel
+	}
+	for _, p := range realtimeVoicePresets {
+		if p.Voice == voice {
+			return p.Label
+		}
+	}
+	return voice
+}
+
+// RealtimeVoiceFromLabel turns a select's option back into the voice name; Default is empty.
+func RealtimeVoiceFromLabel(label string) string {
+	if label == "" || label == RealtimeVoiceDefaultLabel {
+		return ""
+	}
+	for _, p := range realtimeVoicePresets {
+		if p.Label == label {
+			return p.Voice
+		}
+	}
+	return label
+}
+
+// RealtimeKeys is the provider keys entered, in the order they are tried.
+func (r Realtime) RealtimeKeys() []string { return KeyList(r.Key) }
+
 // Ready is whether realtime voice can be used: a provider, and a key or an endpoint of its own.
 func (r Realtime) Ready() bool {
 	known := false
 	for _, p := range RealtimeProviders {
 		known = known || r.Provider == p
 	}
-	return known && (r.Key != "" || r.Endpoint != "")
+	return known && (len(r.RealtimeKeys()) > 0 || r.Endpoint != "")
 }
 
 // Daily is the day's cap in minutes.

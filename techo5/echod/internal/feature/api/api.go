@@ -325,6 +325,8 @@ func subDevices(name string) []esphome.Device {
 	}
 	// Sub-devices a component asks for while a setting is on (component.Offer): the Tessera screen.
 	out = append(out, component.OfferedDevices(name)...)
+	// The assistant's providers, keys and voices: its own page, apart from the slots and the main card.
+	out = append(out, esphome.Device{ID: component.DeviceVoice, Name: name + " voice assistant"})
 	if !layout.HasMicrophone() {
 		kept := out[:0]
 		for _, d := range out {

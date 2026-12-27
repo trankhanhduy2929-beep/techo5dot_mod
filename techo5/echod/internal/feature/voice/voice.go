@@ -89,6 +89,7 @@ type Voice struct {
 	turn      *conversation
 	effect    *esphome.Action
 	wakeCalls wakeCallSelects // Call on wake word (wakecall_select.go)
+	settings  voiceSettings   // Assistant settings in Home Assistant (settings.go)
 }
 
 var (

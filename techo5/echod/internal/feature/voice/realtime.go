@@ -257,7 +257,7 @@ func (r *rtBackend) open(gen int) {
 	}
 
 	sess, err := r.dial(ctx, realtime.Config{
-		Provider: rc.Provider, Key: rc.Key, Endpoint: rc.Endpoint, Model: rc.Model, Voice: rc.Voice,
+		Provider: rc.Provider, Key: rc.Key, Keys: rc.RealtimeKeys(), Endpoint: rc.Endpoint, Model: rc.Model, Voice: rc.Voice,
 		Instructions: instructions(), Functions: fns,
 	})
 	r.mu.Lock()

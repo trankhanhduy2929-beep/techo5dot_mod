@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/HuskerMinion/techo5/echod/internal/config"
+	"github.com/HuskerMinion/techo5/echod/internal/feature/voice"
 )
 
 func init() { saves["realtime"] = saveRealtime }
@@ -19,11 +20,50 @@ func init() { saves["realtime"] = saveRealtime }
 // realtimeSlots is how many wake word slots can be chosen for it.
 const realtimeSlots = 2
 
-var providerNames = map[string]string{"openai": "OpenAI", "xai": "xAI (Grok)", "gemini": "Google (Gemini)"}
+var providerNames = map[string]string{"openai": "OpenAI", "xai": "xAI (Grok)", "gemini": "Google Gemini Live"}
 
-// realtimeSection is realtime voice (config.Realtime): which provider, its key and the rest, and which wake
-// word slots it answers. Neither the key nor the token is shown: each is written, or left alone. Choosing
-// a slot for it is here only: Home Assistant has no switch for it.
+// realtimeModelPlaceholder is the model shown faintly when none is typed.
+func realtimeModelPlaceholder(provider string) string {
+	switch provider {
+	case "openai":
+		return "gpt-realtime"
+	case "xai":
+		return "grok-voice"
+	case "gemini":
+		return "gemini-2.5-flash-native-audio-latest"
+	}
+	return "the provider's own"
+}
+
+// realtimeVoicePlaceholder is the voice shown faintly when none is typed.
+func realtimeVoicePlaceholder(provider string) string {
+	switch provider {
+	case "openai":
+		return "marin"
+	case "xai":
+		return "Ara"
+	case "gemini":
+		return "Puck"
+	}
+	return "the provider's own"
+}
+
+// realtimeVoiceList is the browser's suggestion list of every provider's prebuilt voices. The field
+// still accepts a name typed by hand for a voice added after this build.
+func realtimeVoiceList() string {
+	var b strings.Builder
+	b.WriteString(`<datalist id="rtvoices">`)
+	for _, p := range config.RealtimeVoicePresets() {
+		fmt.Fprintf(&b, `<option value="%s" label="%s"></option>`, html.EscapeString(p.Voice), html.EscapeString(p.Label))
+	}
+	b.WriteString(`</datalist>`)
+	return b.String()
+}
+
+// realtimeSection is realtime voice (config.Realtime): which provider, its keys and the rest, and which
+// wake word slots it answers. Neither the keys nor the token is shown: each is written, or left alone.
+// The same settings, including a slot's Realtime voice switch, are on the voice assistant page in
+// Home Assistant (feature/voice/settings.go).
 func realtimeSection(w http.ResponseWriter, token string) {
 	c := config.Get()
 	rt := c.Realtime
@@ -49,9 +89,11 @@ func realtimeSection(w http.ResponseWriter, token string) {
 	 <p class="note">A relay on your network in place of the provider's own address, which can hold the key
 	  itself: a wss:// address only, since your voice goes through it.</p>
 	 <label for="rtmodel">Model</label>
-	 <input id="rtmodel" name="model" value="%s" placeholder="the provider's own" autocomplete="off">
+	 <input id="rtmodel" name="model" value="%s" placeholder="%s" autocomplete="off">
 	 <label for="rtvoice">Voice</label>
-	 <input id="rtvoice" name="voice" value="%s" placeholder="the provider's own" autocomplete="off">
+	 <input id="rtvoice" name="voice" value="%s" placeholder="%s" list="rtvoices" autocomplete="off">%s
+	 <p class="note">Choose a voice from the list, or type the provider's own name.</p>
+	 <p class="note">Several keys may be entered, one a line or separated by commas: when one runs out of credit, is refused or rate limited, the next is tried.</p>
 	 <label for="rtmin">Minutes a day, at most</label>
 	 <input id="rtmin" name="minutes" type="number" min="1" max="%d" value="%d">
 	 <p class="note">Used today: %d of %d minutes.</p>
@@ -60,8 +102,9 @@ func realtimeSection(w http.ResponseWriter, token string) {
 	  token from a Home Assistant user of its own with no administrator rights, the model can do in the house
 	  what Assist can. Without it, it has this device's own abilities only. Either way, once a turn has read
 	  the web or a calendar, nothing that changes anything runs in it.</p>`,
-		secretField("rtkey", "Key", "key", rt.Key != "", "nokey"),
-		html.EscapeString(rt.Endpoint), html.EscapeString(rt.Model), html.EscapeString(rt.Voice),
+		secretListField("rtkey", "API keys (one per line)", "key", rt.Key != "", "nokey"),
+		html.EscapeString(rt.Endpoint), html.EscapeString(rt.Model), html.EscapeString(realtimeModelPlaceholder(rt.Provider)),
+		html.EscapeString(rt.Voice), html.EscapeString(realtimeVoicePlaceholder(rt.Provider)), realtimeVoiceList(),
 		config.MaxDailyMinutes, rt.Daily(), usedMinutes(rt), rt.Daily(),
 		secretField("rtmcp", "Home Assistant token for its MCP server (optional)", "mcp", rt.MCPToken != "", "nomcp"))
 	fmt.Fprint(w, `<p>Answer with realtime voice:</p>`)
@@ -131,17 +174,18 @@ func saveRealtime(r *http.Request) string {
 	if err != nil || minutes < 1 || minutes > config.MaxDailyMinutes {
 		return fmt.Sprintf("minutes a day are 1 to %d", config.MaxDailyMinutes)
 	}
-	if strings.ContainsAny(v("model")+v("voice")+r.PostFormValue("key")+r.PostFormValue("mcp"), "\r\n") {
-		return "the model, voice, key and token are one line each"
+	if strings.ContainsAny(v("model")+v("voice")+r.PostFormValue("mcp"), "\r\n") {
+		return "the model, voice and token are one line each"
 	}
 	if err := config.Set().Realtime().Set(provider, endpoint, v("model"), v("voice"), minutes); err != nil {
 		return "could not save it: " + err.Error()
 	}
-	switch key := v("key"); {
+	keyInput := cleanKeys(r.PostFormValue("key"))
+	switch {
 	case r.PostFormValue("nokey") == "yes":
 		_ = config.Set().Realtime().SetKey("")
-	case key != "":
-		_ = config.Set().Realtime().SetKey(key)
+	case keyInput != "":
+		_ = config.Set().Realtime().SetKey(keyInput)
 	}
 	switch tok := v("mcp"); {
 	case r.PostFormValue("nomcp") == "yes":
@@ -162,6 +206,7 @@ func saveRealtime(r *http.Request) string {
 			chosen = append(chosen, i+1)
 		}
 	}
+	voice.RefreshSettings()
 	if len(chosen) > 0 && !config.Get().Realtime.Ready() {
 		return "saved; realtime voice is not set up yet, so a wake word chosen for it says so when it is used"
 	}

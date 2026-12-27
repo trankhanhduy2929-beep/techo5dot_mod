@@ -64,7 +64,7 @@ func TestSpeakerGainDoesNotPublishOrSaveFailedWrites(t *testing.T) {
 	if err := p.SetSpeakerGain(5); err == nil {
 		t.Fatal("write failure ignored")
 	}
-	if p.SpeakerGain() != 0 || config.Get().Speaker.GainDB != 0 {
+	if p.SpeakerGain() != 0 || config.Get().Speaker.GainDB != config.DefaultGainDB {
 		t.Fatal("failed gain was published or saved")
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {

@@ -130,12 +130,13 @@ func (v *Voice) showWakeCalls() {
 	}
 }
 
-// Entities is Call on wake word for each wake word.
+// Entities is Call on wake word for each wake word, and the voice assistant settings (settings.go).
 func (v *Voice) Entities() []esphome.Entity {
 	var out []esphome.Entity
 	for _, sel := range v.wakeCallSelects() {
 		out = append(out, sel)
 	}
+	out = append(out, v.settingsEntities()...)
 	return out
 }
 
@@ -143,4 +144,5 @@ func (v *Voice) Entities() []esphome.Entity {
 func (v *Voice) Restore(config.Config) {
 	v.wakeCallSelects()
 	v.showWakeCalls()
+	v.settingsEntities()
 }

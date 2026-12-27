@@ -47,6 +47,20 @@ func TestRealtimeForm(t *testing.T) {
 	if !strings.Contains(body, "They bill for it") {
 		t.Error("the page does not say it is billed")
 	}
+	if !strings.Contains(body, `list="rtvoices"`) || !strings.Contains(body, `value="Puck" label="Google Gemini · Puck (default)"`) {
+		t.Error("the voice field has no list of provider voices")
+	}
+	if !strings.Contains(body, "Google Gemini Live") {
+		t.Error("the provider list does not name Gemini Live")
+	}
+
+	// Several keys may be entered at once, one a line or separated by commas.
+	if p := saveRT(url.Values{"provider": {"openai"}, "minutes": {"20"}, "key": {"sk-one\nsk-two, sk-three"}}); p != "" {
+		t.Fatal(p)
+	}
+	if got := config.Get().Realtime.RealtimeKeys(); len(got) != 3 || got[0] != "sk-one" || got[2] != "sk-three" {
+		t.Fatalf("keys %v", got)
+	}
 
 	for name, v := range map[string]url.Values{
 		"a provider that is not one": {"provider": {"someone"}, "minutes": {"20"}},
@@ -55,14 +69,13 @@ func TestRealtimeForm(t *testing.T) {
 		"a relay with a login":       {"provider": {"openai"}, "endpoint": {"wss://u:p@relay"}, "minutes": {"20"}},
 		"no minutes":                 {"provider": {"openai"}, "minutes": {"0"}},
 		"too many minutes":           {"provider": {"openai"}, "minutes": {"601"}},
-		"a key of two lines":         {"provider": {"openai"}, "minutes": {"20"}, "key": {"a\nb"}},
 	} {
 		if saveRT(v) == "" {
 			t.Errorf("%s was taken", name)
 		}
 	}
-	if config.Get().Realtime.Key != "sk-secret" {
-		t.Error("a refused form changed the key")
+	if got := strings.Join(config.Get().Realtime.RealtimeKeys(), ","); got != "sk-one,sk-two,sk-three" {
+		t.Errorf("a refused form changed the keys: %q", got)
 	}
 
 	// Another provider: the key was for the one before, and goes.

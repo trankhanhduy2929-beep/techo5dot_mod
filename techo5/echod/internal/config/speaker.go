@@ -7,7 +7,7 @@ type Speaker struct {
 	// GainDB is an optional boost in dB over the vendor's gain, zero being the vendor's: the TAS5805M
 	// amplifier's on a Show 5 that has one, the codec's speaker driver on the Echo Dot and Echo 2nd gen.
 	// The same 1 dB a step on each, and this device's own (KeepOwn, not shared).
-	GainDB     int        `json:"gain_db,omitempty"`
+	GainDB     int        `json:"gain_db"`
 	Resampling Resampling `json:"resampling"`
 	ASP        bool       `json:"asp"`
 	// Stereo preserves separate L/R on athena when explicitly chosen.
@@ -59,16 +59,18 @@ type Speaker struct {
 	NoBluetoothVolume bool `json:"no_bluetooth_volume,omitempty"`
 
 	// LouderSpeech compresses replies and announcements on their way to the speaker, so the quiet
-	// parts of words are heard (media.Louder, #304). Off by default.
-	LouderSpeech bool `json:"louder_speech,omitempty"`
+	// parts of words are heard (media.Louder, #304). On by default on Dcore, where replies were heard
+	// quieter than the stock firmware; a user who does not want it can turn it off and it stays off.
+	LouderSpeech bool `json:"louder_speech"`
 
 	// ClearerSpeech takes the tuning's low-band lift down while replies and announcements play
 	// (speaker.Player.SetClearerSpeech, techo5-dot#25). Off by default.
 	ClearerSpeech bool `json:"clearer_speech,omitempty"`
 
 	// LouderTop takes the top volume steps into the tuning hotter, where the tuning has a lift for
-	// them (speaker.Player.SetLouderTop, #304). Off by default.
-	LouderTop bool `json:"louder_top,omitempty"`
+	// them (speaker.Player.SetLouderTop, #304). On by default on Dcore: the stock tuning's top was
+	// heard too quiet on the Dot; off is kept when somebody chooses it.
+	LouderTop bool `json:"louder_top"`
 
 	// JackSleep takes the headphone path down while nothing plays, with the jack the output, so powered
 	// speakers on it do not hiss between sounds (speaker.Player.SetJackSleep, #537). Off by default:
@@ -96,10 +98,16 @@ const (
 	// SpeakerGainMax is an optional amplifier boost, not another volume scale. Zero keeps
 	// the vendor's unity gain. Boosts can distort, especially with raised bass or treble.
 	SpeakerGainMax = 6
+
+	// DefaultGainDB is the default amplifier boost on Dcore: the full +6 dB the codec's driver gain
+	// allows over the vendor's unity, because replies and music out of the box were heard too quiet
+	// on the Dot (the original firmware defaulted to 0). A saved gain, including 0, is kept as it is.
+	DefaultGainDB = SpeakerGainMax
 )
 
 func defaultSpeaker() Speaker {
-	return Speaker{Volume: DefaultVolume, Resampling: DefaultResampling, ASP: DefaultASP}
+	return Speaker{Volume: DefaultVolume, GainDB: DefaultGainDB, Resampling: DefaultResampling,
+		ASP: DefaultASP, LouderSpeech: true, LouderTop: true}
 }
 
 // moveSounds gives a device saved when Chirp was the default wake sound Home Assistant's instead,
